@@ -80,7 +80,7 @@ Selainpohjainen jääkiekkopeli, jossa valitsemasi Liiga-joukkueen logo ylittä�
 
 ## 🏒 Joukkueet
 
-Pelissä on kaikki 14 Liiga-joukkuetta:
+Pelissä on 15 joukkuetta:
 
 | Joukkue | Kaupunki | Joukkue | Kaupunki |
 |---------|----------|---------|----------|
@@ -91,6 +91,7 @@ Pelissä on kaikki 14 Liiga-joukkuetta:
 | SaiPa | Lappeenranta | KalPa | Kuopio |
 | Kärpät | Oulu | Sport | Vaasa |
 | HPK | Hämeenlinna | Jukurit | Mikkeli |
+| Jokerit | Helsinki | | |
 
 ## 📋 Lisenssi
 

@@ -16,4 +16,5 @@ const TEAMS = [
     { id: 'kalpa',    name: 'KalPa',    abbr: 'KLP', city: 'Kuopio',        primary: '#FFD700', secondary: '#1A1A1A', text: '#1A1A1A' },
     { id: 'sport',    name: 'Sport',    abbr: 'SPO', city: 'Vaasa',         primary: '#F47920', secondary: '#1A1A1A', text: '#1A1A1A' },
     { id: 'jukurit',  name: 'Jukurit',  abbr: 'JUK', city: 'Mikkeli',      primary: '#CC0000', secondary: '#1A1A1A', text: '#E8E8E8' },
+    { id: 'jokerit',  name: 'Jokerit',  abbr: 'JOK', city: 'Helsinki',     primary: '#CC0000', secondary: '#FFD700', text: '#FFD700' },
 ];
