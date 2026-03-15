@@ -7,6 +7,16 @@ ja projekti noudattaa [Semantic Versioning](https://semver.org/lang/fi/) -versio
 
 ## [Unreleased]
 
+## [4.0.0] - 2026-03-15
+
+### Muutettu
+- **Pelimekaniikka kokonaan uusiksi**: pelaaja etenee vasemmalta oikealle vaakakaukalossa
+- Esteet (vastustajien logot) liikkuvat pystysuunnassa ylhäältä ja alhaalta
+- Kamera scrollaa oikealle pelaajan edetessä – 9 siirtymää kaukalon reunaan
+- Kaukalo piirretty vaakatasoon (landscape) oikeilla jääkiekkokaukalon merkinnöillä
+- Pelialue clipattu ja kamera-transform mahdollistaa scrollauksen
+- Portrait-optimoitu puhelimen näytölle: HUD ylhäällä, SEURAAVA-nappi alhaalla
+
 ## [3.2.0] - 2026-03-15
 
 ### Muutettu

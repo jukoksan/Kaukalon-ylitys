@@ -1,15 +1,16 @@
 // ============================================
-// KAUKALON YLITYS v3 – Frogger-tyylinen
-// Pystykaukalo, pelaaja alhaalta ylös
-// Esteet liikkuvat vaakasuunnassa kaistoissa
-// Vain SEURAAVA-nappi
+// KAUKALON YLITYS v4 – Frogger-tyylinen
+// Vaakakaukalo, pelaaja vasemmalta oikealle
+// Esteet liikkuvat pystysuunnassa kaistoissa
+// Vain SEURAAVA-nappi, kamera scrollaa
 // ============================================
 
 (function () {
     'use strict';
 
     var STATE = { MENU: 0, SELECT: 1, PLAYING: 2, LEVEL_COMPLETE: 3, GAME_OVER: 4 };
-    var NUM_LANES = 6; // estekaistat (1–6), lane 0 = aloitus, lane 7 = maali
+    var NUM_OBSTACLE_LANES = 8;
+    var TOTAL_STEPS = NUM_OBSTACLE_LANES + 2; // 0=aloitus, 1-8=esteet, 9=maali
 
     // ---- Joukkueet ----
     var TEAMS = [
@@ -33,9 +34,9 @@
     // ---- Värit ----
     var HUD_BG = '#1B2838';
     var CTRL_BG = '#0D1520';
-    var BOARD_BLUE = '#1B3A6B';
     var RED_LINE = '#CC0000';
     var BLUE_LINE = '#003893';
+    var BOARD_COLOR = '#222';
 
     // ---- Äänet ----
     var audioCtx = null;
@@ -78,11 +79,14 @@
         ctx.globalAlpha = 1;
     };
 
-    // ---- Este ----
-    function Obstacle(lane, x, dir, team, speed, size) {
-        this.lane = lane; this.x = x; this.dir = dir;
-        this.team = team; this.speed = speed; this.size = size;
-        this.y = 0; // lasketaan päivityksessä
+    // ---- Este (pystysuuntainen liike) ----
+    function Obstacle(step, y, dir, team, speed, size) {
+        this.step = step; // sarake 1-8
+        this.y = y;       // pystyasema pelialueella
+        this.dir = dir;   // +1 = alas, -1 = ylös
+        this.team = team;
+        this.speed = speed;
+        this.size = size;
     }
 
     // ============================================
@@ -97,8 +101,7 @@
         this.selectedTeamIndex = -1;
 
         // Pelaaja
-        this.playerLane = 0;
-        this.playerSize = 0;
+        this.playerStep = 0;
 
         // Data
         this.obstacles = [];
@@ -108,8 +111,8 @@
         this.score = 0;
         this.highScore = parseInt(localStorage.getItem('kaukaloPeliHighScore')) || 0;
 
-        // Kaistakonfiguraatiot (per estekaista)
-        this.laneConfigs = [];
+        // Kaistakonfiguraatiot (per estesarake)
+        this.stepConfigs = [];
 
         // Ajastimet
         this.lastTime = 0;
@@ -121,9 +124,15 @@
         // Layout
         this.w = 0; this.h = 0;
         this.hudH = 0; this.ctrlH = 0;
-        this.rinkTop = 0; this.rinkBot = 0; this.rinkH = 0;
-        this.rinkLeft = 0; this.rinkRight = 0; this.rinkW = 0;
+        this.playTop = 0; this.playH = 0;
+
+        // Maailma (scrollaava kaukalo)
+        this.stepWidth = 0;
+        this.rinkWorldW = 0;
+        this.cameraX = 0;
+        this.targetCameraX = 0;
         this.logoSize = 0;
+        this.playerSize = 0;
 
         // Napit
         this.nextBtn = null;
@@ -158,7 +167,7 @@
                 if (!team.logoFile) return;
                 var img = new Image();
                 img.onload = function() { self.logoImages[team.id] = img; };
-                img.onerror = function() { /* fallback piirrettyyn logoon */ };
+                img.onerror = function() {};
                 img.src = 'logos/' + team.logoFile;
             })(TEAMS[i]);
         }
@@ -177,23 +186,20 @@
 
         this.hudH = Math.max(38, this.h * 0.052);
         this.ctrlH = Math.max(70, this.h * 0.10);
-        this.rinkTop = this.hudH;
-        this.rinkBot = this.h - this.ctrlH;
-        this.rinkH = this.rinkBot - this.rinkTop;
+        this.playTop = this.hudH;
+        this.playH = this.h - this.hudH - this.ctrlH;
 
-        var pad = Math.max(4, this.w * 0.02);
-        this.rinkLeft = pad;
-        this.rinkRight = this.w - pad;
-        this.rinkW = this.rinkRight - this.rinkLeft;
+        // Maailman mitat
+        this.stepWidth = this.w * 0.35;
+        this.rinkWorldW = this.stepWidth * TOTAL_STEPS;
 
-        this.logoSize = Math.max(20, Math.min(this.rinkW / 9, this.rinkH / (NUM_LANES + 3)));
+        this.logoSize = Math.max(22, Math.min(this.stepWidth * 0.32, this.playH * 0.08));
         this.playerSize = this.logoSize * 1.2;
     };
 
-    // Kaistan Y-keskikohta (lane 0 = alhaalla, lane 7 = ylhäällä)
-    Game.prototype.getLaneY = function(lane) {
-        var total = NUM_LANES + 2;
-        return this.rinkBot - (lane + 0.5) * (this.rinkH / total);
+    // Stepin X-keskikohta maailmakoordinaateissa
+    Game.prototype.getStepX = function(step) {
+        return this.stepWidth * (step + 0.5);
     };
 
     // ---- Input ----
@@ -230,7 +236,7 @@
 
     Game.prototype.onKey = function(e) {
         if (this.state === STATE.PLAYING) {
-            if (e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === ' ' || e.key === 'd' || e.key === 'w') {
+            if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'd') {
                 this.stepForward();
                 e.preventDefault();
             }
@@ -252,7 +258,6 @@
     };
 
     Game.prototype.update = function(dt) {
-        // Partikkelit
         var alive = [];
         for (var i = 0; i < this.particles.length; i++) {
             this.particles[i].update(dt);
@@ -266,8 +271,13 @@
         if (this.stepCooldown > 0) this.stepCooldown -= dt;
         if (this.hitFlashTimer > 0) this.hitFlashTimer -= dt;
 
-        if (this.state === STATE.PLAYING) this.updatePlaying(dt);
-        else if (this.state === STATE.LEVEL_COMPLETE) this.updateLevelComplete(dt);
+        if (this.state === STATE.PLAYING) {
+            this.cameraX += (this.targetCameraX - this.cameraX) * 5 * dt;
+            this.updatePlaying(dt);
+        } else if (this.state === STATE.LEVEL_COMPLETE) {
+            this.cameraX += (this.targetCameraX - this.cameraX) * 5 * dt;
+            this.updateLevelComplete(dt);
+        }
     };
 
     Game.prototype.render = function() {
@@ -300,17 +310,11 @@
         var ts = Math.max(24, w * 0.08);
         ctx.font = 'bold ' + ts + 'px "Segoe UI",Arial,sans-serif';
         ctx.fillStyle = '#FFF';
-        ctx.fillText('\u{1F3D2} KAUKALON', w/2, h*0.15);
-        ctx.fillText('YLITYS \u{1F3D2}', w/2, h*0.15 + ts*1.2);
-
-        ctx.font = Math.max(12, w*0.035) + 'px "Segoe UI",Arial,sans-serif';
-        ctx.fillStyle = '#7BAACC';
-        ctx.fillText('J\u00E4\u00E4kiekkoseikkailupeli lapsille', w/2, h*0.32);
+        ctx.fillText('KAUKALON YLITYS', w/2, h*0.20);
 
         var pulse = 1 + Math.sin(this.menuPulse*2)*0.06;
-        this.drawTeamLogo(TEAMS[0], w/2, h*0.45, 50*pulse, true);
 
-        var bw = w*0.55, bh = Math.max(48, h*0.065), bx = (w-bw)/2, by = h*0.60;
+        var bw = w*0.55, bh = Math.max(48, h*0.065), bx = (w-bw)/2, by = h*0.50;
         this.menuPlayBtn = { x: bx, y: by, w: bw, h: bh };
         var gl = 0.5+Math.sin(this.menuPulse*3)*0.4;
         ctx.shadowColor = 'rgba(68,136,204,'+gl+')'; ctx.shadowBlur = 18;
@@ -403,15 +407,17 @@
         this.level = 1; this.lives = 3; this.score = 0;
         this.obstacles = []; this.particles = [];
         this.invincibleTimer = 0; this.stepCooldown = 0; this.hitFlashTimer = 0;
-        this.playerLane = 0;
-        this.initLanes();
+        this.playerStep = 0;
+        this.cameraX = 0;
+        this.targetCameraX = 0;
+        this.initStepConfigs();
         sfxSelect();
     };
 
-    Game.prototype.initLanes = function() {
-        this.laneConfigs = [];
-        for (var i = 0; i < NUM_LANES; i++) {
-            this.laneConfigs.push({
+    Game.prototype.initStepConfigs = function() {
+        this.stepConfigs = [];
+        for (var i = 0; i < NUM_OBSTACLE_LANES; i++) {
+            this.stepConfigs.push({
                 dir: (i % 2 === 0) ? 1 : -1,
                 timer: 0.3 + Math.random() * 1.0
             });
@@ -424,47 +430,43 @@
     Game.prototype.updatePlaying = function(dt) {
         if (this.invincibleTimer > 0) this.invincibleTimer -= dt;
 
-        // Spawnaus ja liikutus
-        var baseSpeed = this.rinkW * 0.18;
-        var lvlSpeed  = baseSpeed + (this.level - 1) * this.rinkW * 0.02;
-        var baseIntv  = 2.8;
-        var lvlIntv   = Math.max(0.7, baseIntv - (this.level - 1) * 0.15);
+        // Esteiden nopeus ja tiheys kasvaen kentittäin
+        var baseSpeed = this.playH * 0.28;
+        var lvlSpeed = baseSpeed + (this.level - 1) * this.playH * 0.03;
+        var baseIntv = 2.2;
+        var lvlIntv = Math.max(0.5, baseIntv - (this.level - 1) * 0.15);
 
-        for (var i = 0; i < this.laneConfigs.length; i++) {
-            var lc = this.laneConfigs[i];
-            lc.timer -= dt;
-            if (lc.timer <= 0) {
-                this.spawnInLane(i + 1, lc.dir, lvlSpeed);
-                lc.timer = lvlIntv * (0.5 + Math.random() * 1.0);
+        for (var i = 0; i < this.stepConfigs.length; i++) {
+            var sc = this.stepConfigs[i];
+            sc.timer -= dt;
+            if (sc.timer <= 0) {
+                this.spawnInStep(i + 1, sc.dir, lvlSpeed);
+                sc.timer = lvlIntv * (0.5 + Math.random() * 1.0);
             }
         }
 
-        // Päivitä esteet
+        // Päivitä esteet (pystyliike)
         for (var j = 0; j < this.obstacles.length; j++) {
             var o = this.obstacles[j];
-            o.x += o.dir * o.speed * dt;
-            o.y = this.getLaneY(o.lane);
+            o.y += o.dir * o.speed * dt;
         }
 
-        // Poista näkymättömät
+        // Poista pelialueen ulkopuoliset
         var visible = [];
         for (var k = 0; k < this.obstacles.length; k++) {
             var ob = this.obstacles[k];
-            if (ob.x > -ob.size && ob.x < this.w + ob.size) visible.push(ob);
+            if (ob.y > -ob.size * 2 && ob.y < this.playH + ob.size * 2) visible.push(ob);
         }
         this.obstacles = visible;
 
-        // Törmäys
-        if (this.invincibleTimer <= 0 && this.playerLane >= 1 && this.playerLane <= NUM_LANES) {
-            var px = this.w / 2;
-            var py = this.getLaneY(this.playerLane);
+        // Törmäystarkistus
+        if (this.invincibleTimer <= 0 && this.playerStep >= 1 && this.playerStep <= NUM_OBSTACLE_LANES) {
+            var py = this.playH / 2;
             for (var m = 0; m < this.obstacles.length; m++) {
                 var obs = this.obstacles[m];
-                if (obs.lane !== this.playerLane) continue;
-                var dx = px - obs.x;
+                if (obs.step !== this.playerStep) continue;
                 var dy = py - obs.y;
-                var dist = Math.sqrt(dx*dx + dy*dy);
-                if (dist < (this.playerSize + obs.size) * 0.4) {
+                if (Math.abs(dy) < (this.playerSize + obs.size) * 0.4) {
                     this.loseLife();
                     break;
                 }
@@ -472,33 +474,43 @@
         }
     };
 
-    Game.prototype.spawnInLane = function(lane, dir, speed) {
+    Game.prototype.spawnInStep = function(step, dir, speed) {
         var others = [];
         for (var i = 0; i < TEAMS.length; i++) {
             if (TEAMS[i].id !== this.selectedTeam.id) others.push(TEAMS[i]);
         }
         var team = others[Math.floor(Math.random() * others.length)];
         var spd = speed * (0.8 + Math.random() * 0.4);
-        var x = (dir > 0) ? (this.rinkLeft - this.logoSize) : (this.rinkRight + this.logoSize);
-        this.obstacles.push(new Obstacle(lane, x, dir, team, spd, this.logoSize));
+        var y = (dir > 0) ? -this.logoSize : (this.playH + this.logoSize);
+        this.obstacles.push(new Obstacle(step, y, dir, team, spd, this.logoSize));
     };
 
     Game.prototype.stepForward = function() {
         if (this.stepCooldown > 0 || this.hitFlashTimer > 0.5) return;
-        if (this.playerLane > NUM_LANES) return;
-        this.playerLane++;
+        if (this.playerStep >= TOTAL_STEPS - 1) return;
+        this.playerStep++;
         this.stepCooldown = 0.2;
+
+        // Kamera seuraa pelaajaa (pelaaja ~30% vasemmasta reunasta)
+        this.targetCameraX = Math.max(0, Math.min(
+            this.getStepX(this.playerStep) - this.w * 0.3,
+            this.rinkWorldW - this.w
+        ));
+
         sfxStep();
-        if (this.playerLane > NUM_LANES) this.completeLevel();
+        if (this.playerStep >= TOTAL_STEPS - 1) this.completeLevel();
     };
 
     Game.prototype.completeLevel = function() {
         this.state = STATE.LEVEL_COMPLETE;
         this.stateTimer = 2.0;
         this.score += this.level * 100;
-        var cx = this.w / 2, cy = this.getLaneY(this.playerLane);
+
+        // Partikkelit pelaajan kohdalle (maailmakoordinaatit)
+        var px = this.getStepX(this.playerStep);
+        var py = this.playH / 2;
         var colors = ['#FFD700','#FF6B6B','#4ECDC4','#45B7D1','#96CEB4','#FFFFFF'];
-        for (var i = 0; i < 40; i++) this.particles.push(new Particle(cx, cy, colors[Math.floor(Math.random()*colors.length)]));
+        for (var i = 0; i < 40; i++) this.particles.push(new Particle(px, py, colors[Math.floor(Math.random()*colors.length)]));
         sfxLevel();
     };
 
@@ -507,9 +519,13 @@
         this.invincibleTimer = 1.5;
         this.hitFlashTimer = 1.2;
         this.shakeAmt = 14; this.shakeDur = 0.35;
-        var cx = this.w / 2, cy = this.getLaneY(this.playerLane);
-        for (var i = 0; i < 20; i++) this.particles.push(new Particle(cx, cy, '#FF3333'));
+
+        var px = this.getStepX(this.playerStep);
+        var py = this.playH / 2;
+        for (var i = 0; i < 20; i++) this.particles.push(new Particle(px, py, '#FF3333'));
+
         sfxHit();
+
         if (this.lives <= 0) {
             this.state = STATE.GAME_OVER;
             if (this.score > this.highScore) {
@@ -518,7 +534,8 @@
             }
             sfxGameOver();
         } else {
-            this.playerLane = 0;
+            this.playerStep = 0;
+            this.targetCameraX = 0;
         }
     };
 
@@ -528,130 +545,143 @@
     Game.prototype.renderPlaying = function() {
         var ctx = this.ctx;
 
-        // Tausta HUD:n ja controlsien ulkopuolella
+        // Tausta
         ctx.fillStyle = '#0a1628';
         ctx.fillRect(0, 0, this.w, this.h);
+
+        // Pelialue clipattu + kamera-transform
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, this.playTop, this.w, this.playH);
+        ctx.clip();
+        ctx.translate(-this.cameraX, this.playTop);
 
         this.drawRink();
         this.drawObstacles();
         this.drawPlayer();
         this.drawParticles();
+
+        ctx.restore();
+
+        // UI-elementit (ruutukoordinaatit)
         this.drawHitFlash();
         this.drawHUD();
         this.drawControls();
     };
 
-    // ---- KAUKALO (oikeat merkinnät) ----
+    // ---- KAUKALO (vaaka, scrollaava) ----
     Game.prototype.drawRink = function() {
         var ctx = this.ctx;
-        var rl = this.rinkLeft, rt = this.rinkTop, rw = this.rinkW, rh = this.rinkH;
-        var rr = this.rinkRight, rb = this.rinkBot;
-        var cr = Math.min(rw * 0.07, rh * 0.03);
+        var rw = this.rinkWorldW;
+        var rh = this.playH;
+        var cr = Math.min(rw * 0.012, rh * 0.08);
+        var sw = this.stepWidth;
+        var cx = rw / 2;
+        var cy = rh / 2;
 
-        // ---- Jää (rounded rect) ----
+        // Jää (rounded rect + clip)
         ctx.save();
         ctx.beginPath();
-        this.buildRR(rl, rt, rw, rh, cr);
+        this.buildRR(0, 0, rw, rh, cr);
         ctx.clip();
 
-        var ice = ctx.createLinearGradient(rl, rt, rr, rb);
-        ice.addColorStop(0, '#D8EEF8'); ice.addColorStop(0.3, '#E4F2FC');
-        ice.addColorStop(0.5, '#EDF7FF'); ice.addColorStop(0.7, '#E4F2FC');
+        // Jään gradient
+        var ice = ctx.createLinearGradient(0, 0, 0, rh);
+        ice.addColorStop(0, '#D8EEF8');
+        ice.addColorStop(0.5, '#EDF7FF');
         ice.addColorStop(1, '#D8EEF8');
         ctx.fillStyle = ice;
-        ctx.fillRect(rl, rt, rw, rh);
+        ctx.fillRect(0, 0, rw, rh);
 
-        // ---- Kaistojen korostus ----
-        var total = NUM_LANES + 2;
-        var laneH = rh / total;
-
-        // Aloituskaista (alhaalla) ja maalikaista (ylhäällä)
-        // lane 0 = alhaalla
+        // Aloitusalue (vasen, sinertävä)
         ctx.fillStyle = 'rgba(80,150,220,0.12)';
-        ctx.fillRect(rl, rb - laneH, rw, laneH);
-        // lane 7 = ylhäällä
+        ctx.fillRect(0, 0, sw, rh);
+
+        // Maalialue (oikea, vihertävä)
         ctx.fillStyle = 'rgba(80,200,120,0.15)';
-        ctx.fillRect(rl, rt, rw, laneH);
+        ctx.fillRect(rw - sw, 0, sw, rh);
 
-        // ---- Maalit (punainen viiva + crease) ----
-        var goalTopY = rt + laneH;
-        var goalBotY = rb - laneH;
-
-        // Maaliviivat
+        // ---- Maaliviivat (pystyt, punaiset) ----
+        var goalLineL = sw;
+        var goalLineR = rw - sw;
         ctx.strokeStyle = RED_LINE; ctx.lineWidth = 3;
-        ctx.beginPath(); ctx.moveTo(rl, goalTopY); ctx.lineTo(rr, goalTopY); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(rl, goalBotY); ctx.lineTo(rr, goalBotY); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(goalLineL, 0); ctx.lineTo(goalLineL, rh); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(goalLineR, 0); ctx.lineTo(goalLineR, rh); ctx.stroke();
 
-        // Maalin crease (puoliympyrä)
-        var creaseR = Math.min(rw * 0.08, laneH * 0.5);
-        var cx = rl + rw / 2;
+        // ---- Maalin crease (puolikaaret) ----
+        var creaseR = Math.min(sw * 0.35, rh * 0.12);
         ctx.strokeStyle = RED_LINE; ctx.lineWidth = 2;
-        // Ylämaali
-        ctx.beginPath(); ctx.arc(cx, goalTopY, creaseR, 0, Math.PI); ctx.stroke();
-        // Alamaali
-        ctx.beginPath(); ctx.arc(cx, goalBotY, creaseR, Math.PI, Math.PI * 2); ctx.stroke();
+        // Vasen maali (kaari oikealle)
+        ctx.beginPath(); ctx.arc(goalLineL, cy, creaseR, -Math.PI/2, Math.PI/2); ctx.stroke();
+        // Oikea maali (kaari vasemmalle)
+        ctx.beginPath(); ctx.arc(goalLineR, cy, creaseR, Math.PI/2, -Math.PI/2); ctx.stroke();
 
-        // Maaliverkkoristi
+        // Maaliverkot (ristikko)
         ctx.strokeStyle = 'rgba(200,0,0,0.15)'; ctx.lineWidth = 1;
-        var gNetW = creaseR * 1.4, gNetH = creaseR * 0.7, gNetStep = 5;
-        // Ylämaali verkko
-        for (var gy = goalTopY - gNetH; gy < goalTopY; gy += gNetStep) { ctx.beginPath(); ctx.moveTo(cx-gNetW/2, gy); ctx.lineTo(cx+gNetW/2, gy); ctx.stroke(); }
-        for (var gx = cx - gNetW/2; gx <= cx + gNetW/2; gx += gNetStep) { ctx.beginPath(); ctx.moveTo(gx, goalTopY-gNetH); ctx.lineTo(gx, goalTopY); ctx.stroke(); }
-        // Alamaali verkko
-        for (var gy2 = goalBotY; gy2 < goalBotY + gNetH; gy2 += gNetStep) { ctx.beginPath(); ctx.moveTo(cx-gNetW/2, gy2); ctx.lineTo(cx+gNetW/2, gy2); ctx.stroke(); }
-        for (var gx2 = cx - gNetW/2; gx2 <= cx + gNetW/2; gx2 += gNetStep) { ctx.beginPath(); ctx.moveTo(gx2, goalBotY); ctx.lineTo(gx2, goalBotY+gNetH); ctx.stroke(); }
+        var netW = creaseR * 0.7, netH = creaseR * 1.4, netStep = 5;
+        // Vasen verkko
+        var ny, nx;
+        for (ny = cy - netH/2; ny <= cy + netH/2; ny += netStep) {
+            ctx.beginPath(); ctx.moveTo(goalLineL - netW, ny); ctx.lineTo(goalLineL, ny); ctx.stroke();
+        }
+        for (nx = goalLineL - netW; nx <= goalLineL; nx += netStep) {
+            ctx.beginPath(); ctx.moveTo(nx, cy - netH/2); ctx.lineTo(nx, cy + netH/2); ctx.stroke();
+        }
+        // Oikea verkko
+        for (ny = cy - netH/2; ny <= cy + netH/2; ny += netStep) {
+            ctx.beginPath(); ctx.moveTo(goalLineR, ny); ctx.lineTo(goalLineR + netW, ny); ctx.stroke();
+        }
+        for (nx = goalLineR; nx <= goalLineR + netW; nx += netStep) {
+            ctx.beginPath(); ctx.moveTo(nx, cy - netH/2); ctx.lineTo(nx, cy + netH/2); ctx.stroke();
+        }
 
         // ---- Siniset viivat ----
-        var blueTop = rt + laneH * 2.5;  // noin kaistojen 2 ja 3 välissä
-        var blueBot = rb - laneH * 2.5;
+        var blueLineL = rw * 0.30;
+        var blueLineR = rw * 0.70;
         ctx.strokeStyle = BLUE_LINE; ctx.lineWidth = 4;
-        ctx.beginPath(); ctx.moveTo(rl, blueTop); ctx.lineTo(rr, blueTop); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(rl, blueBot); ctx.lineTo(rr, blueBot); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(blueLineL, 0); ctx.lineTo(blueLineL, rh); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(blueLineR, 0); ctx.lineTo(blueLineR, rh); ctx.stroke();
 
-        // ---- Punainen keskiviiva ----
-        var centerY = (rt + rb) / 2;
+        // ---- Punainen keskiviiva (katkoviiva) ----
         ctx.strokeStyle = RED_LINE; ctx.lineWidth = 3;
-        ctx.beginPath(); ctx.moveTo(rl, centerY); ctx.lineTo(rr, centerY); ctx.stroke();
+        ctx.setLineDash([10, 8]);
+        ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, rh); ctx.stroke();
+        ctx.setLineDash([]);
 
         // ---- Keskiympyrä ----
-        var circR = Math.min(rw * 0.12, rh * 0.06);
+        var circR = Math.min(rw * 0.04, rh * 0.12);
         ctx.strokeStyle = BLUE_LINE; ctx.lineWidth = 2.5;
-        ctx.beginPath(); ctx.arc(cx, centerY, circR, 0, Math.PI * 2); ctx.stroke();
-        // Keskipiste
+        ctx.beginPath(); ctx.arc(cx, cy, circR, 0, Math.PI * 2); ctx.stroke();
         ctx.fillStyle = BLUE_LINE;
-        ctx.beginPath(); ctx.arc(cx, centerY, 4, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(cx, cy, 4, 0, Math.PI * 2); ctx.fill();
 
-        // ---- Aloitusympyrät (faceoff circles) ----
-        var foR = Math.min(rw * 0.1, rh * 0.05);
-        var foX1 = rl + rw * 0.28, foX2 = rl + rw * 0.72;
+        // ---- Aloitusympyrät (4 kpl) ----
+        var foR = Math.min(rw * 0.03, rh * 0.10);
         var foLocs = [
-            { x: foX1, y: (goalTopY + blueTop) / 2 },
-            { x: foX2, y: (goalTopY + blueTop) / 2 },
-            { x: foX1, y: (goalBotY + blueBot) / 2 },
-            { x: foX2, y: (goalBotY + blueBot) / 2 }
+            { x: (goalLineL + blueLineL) / 2, y: rh * 0.28 },
+            { x: (goalLineL + blueLineL) / 2, y: rh * 0.72 },
+            { x: (goalLineR + blueLineR) / 2, y: rh * 0.28 },
+            { x: (goalLineR + blueLineR) / 2, y: rh * 0.72 }
         ];
         ctx.strokeStyle = RED_LINE; ctx.lineWidth = 2;
         for (var fi = 0; fi < foLocs.length; fi++) {
             var foc = foLocs[fi];
             ctx.beginPath(); ctx.arc(foc.x, foc.y, foR, 0, Math.PI * 2); ctx.stroke();
-            // Keskipiste
             ctx.fillStyle = RED_LINE;
             ctx.beginPath(); ctx.arc(foc.x, foc.y, 3, 0, Math.PI * 2); ctx.fill();
-            // Hash-merkit (L-muotoiset viivat)
-            var hh = foR * 0.45, hw = foR * 0.25;
+            // Hash-merkit
+            var hh = foR * 0.45, hw = foR * 0.3;
             ctx.lineWidth = 2;
-            // Vasen ylä
-            ctx.beginPath(); ctx.moveTo(foc.x - hw, foc.y - foR - 2); ctx.lineTo(foc.x - hw, foc.y - foR + hh); ctx.stroke();
-            ctx.beginPath(); ctx.moveTo(foc.x + hw, foc.y - foR - 2); ctx.lineTo(foc.x + hw, foc.y - foR + hh); ctx.stroke();
-            // Ala
-            ctx.beginPath(); ctx.moveTo(foc.x - hw, foc.y + foR + 2); ctx.lineTo(foc.x - hw, foc.y + foR - hh); ctx.stroke();
-            ctx.beginPath(); ctx.moveTo(foc.x + hw, foc.y + foR + 2); ctx.lineTo(foc.x + hw, foc.y + foR - hh); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(foc.x - foR - 2, foc.y - hw); ctx.lineTo(foc.x - foR + hh, foc.y - hw); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(foc.x - foR - 2, foc.y + hw); ctx.lineTo(foc.x - foR + hh, foc.y + hw); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(foc.x + foR + 2, foc.y - hw); ctx.lineTo(foc.x + foR - hh, foc.y - hw); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(foc.x + foR + 2, foc.y + hw); ctx.lineTo(foc.x + foR - hh, foc.y + hw); ctx.stroke();
         }
 
-        // Neutraalit aloituspisteet (pieni piste ilman ympyrää)
+        // Neutraalit aloituspisteet
         var nDots = [
-            { x: foX1, y: centerY - rh*0.02 }, { x: foX2, y: centerY - rh*0.02 },
-            { x: foX1, y: centerY + rh*0.02 }, { x: foX2, y: centerY + rh*0.02 }
+            { x: cx - rw * 0.04, y: rh * 0.28 }, { x: cx + rw * 0.04, y: rh * 0.28 },
+            { x: cx - rw * 0.04, y: rh * 0.72 }, { x: cx + rw * 0.04, y: rh * 0.72 }
         ];
         ctx.fillStyle = RED_LINE;
         for (var ni = 0; ni < nDots.length; ni++) {
@@ -661,40 +691,36 @@
         ctx.restore();
 
         // ---- Laidat (reunus) ----
-        ctx.strokeStyle = BOARD_BLUE; ctx.lineWidth = 5;
+        ctx.strokeStyle = BOARD_COLOR; ctx.lineWidth = 5;
         ctx.beginPath();
-        this.buildRR(rl, rt, rw, rh, cr);
+        this.buildRR(0, 0, rw, rh, cr);
         ctx.stroke();
 
         // ---- Tekstit ----
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        var zf = Math.max(9, laneH * 0.24);
+        var zf = Math.max(10, rh * 0.03);
 
-        // ALOITUS (alhaalla)
         ctx.fillStyle = 'rgba(0,50,100,0.35)';
         ctx.font = 'bold ' + zf + 'px "Segoe UI",Arial,sans-serif';
-        ctx.fillText('ALOITUS', cx, rb - laneH / 2);
+        ctx.fillText('ALOITUS', sw / 2, cy);
 
-        // MAALI (ylhäällä)
         ctx.fillStyle = 'rgba(0,100,0,0.45)';
         ctx.font = 'bold ' + zf + 'px "Segoe UI",Arial,sans-serif';
-        ctx.fillText('\u{1F3D2} MAALI!', cx, rt + laneH / 2);
+        ctx.fillText('MAALI!', rw - sw / 2, cy);
     };
 
     Game.prototype.drawObstacles = function() {
-        // Vain piirretään ne jotka ovat kaukalon sisällä
         for (var i = 0; i < this.obstacles.length; i++) {
             var o = this.obstacles[i];
-            if (o.x > this.rinkLeft - o.size && o.x < this.rinkRight + o.size) {
-                this.drawTeamLogo(o.team, o.x, o.y, o.size, false);
-            }
+            var ox = this.getStepX(o.step);
+            this.drawTeamLogo(o.team, ox, o.y, o.size, false);
         }
     };
 
     Game.prototype.drawPlayer = function() {
         if (this.invincibleTimer > 0 && Math.floor(this.invincibleTimer * 8) % 2 === 0) return;
-        var px = this.w / 2;
-        var py = this.getLaneY(this.playerLane);
+        var px = this.getStepX(this.playerStep);
+        var py = this.playH / 2;
         this.drawTeamLogo(this.selectedTeam, px, py, this.playerSize, true);
     };
 
@@ -708,15 +734,13 @@
         var ctx = this.ctx;
         var alpha = Math.min(0.6, this.hitFlashTimer * 0.6);
 
-        // Punainen gradient ylhäältä alas
-        var grad = ctx.createLinearGradient(0, this.rinkTop, 0, this.rinkBot);
+        var grad = ctx.createLinearGradient(0, this.playTop, 0, this.playTop + this.playH);
         grad.addColorStop(0, 'rgba(200,0,0,' + alpha + ')');
-        grad.addColorStop(0.3, 'rgba(150,0,0,' + (alpha * 0.7) + ')');
+        grad.addColorStop(0.5, 'rgba(150,0,0,' + (alpha * 0.7) + ')');
         grad.addColorStop(1, 'rgba(80,0,0,' + (alpha * 0.3) + ')');
         ctx.fillStyle = grad;
-        ctx.fillRect(this.rinkLeft, this.rinkTop, this.rinkW, this.rinkH);
+        ctx.fillRect(0, this.playTop, this.w, this.playH);
 
-        // Teksti
         if (this.hitFlashTimer > 0.4) {
             var ta = Math.min(1, (this.hitFlashTimer - 0.4) * 2);
             ctx.globalAlpha = ta;
@@ -724,10 +748,9 @@
             var fs = Math.max(28, this.w * 0.09);
             ctx.font = 'bold ' + fs + 'px "Segoe UI",Arial,sans-serif';
             ctx.fillStyle = '#FFFFFF';
-            var cy = (this.rinkTop + this.rinkBot) / 2;
+            var cy = this.playTop + this.playH / 2;
             ctx.fillText('T\u00D6RM\u00C4YS!', this.w / 2, cy);
 
-            // Elämät jäljellä
             if (this.lives > 0) {
                 ctx.font = Math.max(16, fs * 0.5) + 'px "Segoe UI",Arial,sans-serif';
                 ctx.fillText('El\u00E4mi\u00E4 j\u00E4ljell\u00E4: ' + this.lives, this.w / 2, cy + fs * 1.2);
@@ -760,7 +783,7 @@
 
     Game.prototype.drawControls = function() {
         var ctx = this.ctx;
-        var w = this.w, ctop = this.rinkBot, ch = this.ctrlH;
+        var w = this.w, ctop = this.h - this.ctrlH, ch = this.ctrlH;
         ctx.fillStyle = CTRL_BG; ctx.fillRect(0, ctop, w, ch);
 
         // Iso SEURAAVA-nappi
@@ -769,11 +792,10 @@
         var bx = pad, by = ctop + pad;
         this.nextBtn = { x: bx, y: by, w: bw, h: bh };
 
-        var canStep = this.playerLane <= NUM_LANES && this.stepCooldown <= 0 && this.hitFlashTimer < 0.5;
+        var canStep = this.playerStep < TOTAL_STEPS - 1 && this.stepCooldown <= 0 && this.hitFlashTimer < 0.5;
         ctx.fillStyle = canStep ? '#1a8a2e' : 'rgba(26,138,46,0.3)';
         this.rrFill(bx, by, bw, bh, 14);
 
-        // Reunus
         if (canStep) {
             ctx.strokeStyle = 'rgba(255,255,255,0.2)'; ctx.lineWidth = 2;
             this.rrStroke(bx, by, bw, bh, 14);
@@ -785,20 +807,19 @@
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.fillText('SEURAAVA \u25B6', w / 2, by + bh / 2);
 
-        // Kaista-ilmaisin pallot (HUD:n ja kaukalon väliin ei mahu, laitetaan napin sisälle pieneksi)
+        // Etenemispallot
         var dotR = Math.min(4, bh * 0.06);
-        var totalDots = NUM_LANES + 2;
-        var dotW = dotR * 2.8 * totalDots;
+        var dotW = dotR * 2.8 * TOTAL_STEPS;
         var dotStartX = w / 2 - dotW / 2;
         var dotY = by + bh - dotR * 3;
-        for (var d = 0; d < totalDots; d++) {
+        for (var d = 0; d < TOTAL_STEPS; d++) {
             var dx = dotStartX + d * dotR * 2.8 + dotR;
             ctx.beginPath(); ctx.arc(dx, dotY, dotR, 0, Math.PI * 2);
-            if (d === this.playerLane) {
+            if (d === this.playerStep) {
                 ctx.fillStyle = '#FFD700';
             } else if (d === 0) {
                 ctx.fillStyle = 'rgba(80,150,220,0.5)';
-            } else if (d === totalDots - 1) {
+            } else if (d === TOTAL_STEPS - 1) {
                 ctx.fillStyle = 'rgba(80,200,120,0.5)';
             } else {
                 ctx.fillStyle = 'rgba(255,255,255,0.18)';
@@ -815,8 +836,10 @@
         if (this.stateTimer <= 0) {
             this.level++;
             this.obstacles = [];
-            this.playerLane = 0;
-            this.initLanes();
+            this.playerStep = 0;
+            this.cameraX = 0;
+            this.targetCameraX = 0;
+            this.initStepConfigs();
             this.state = STATE.PLAYING;
         }
     };
@@ -825,7 +848,7 @@
         this.renderPlaying();
         var ctx = this.ctx;
         ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(0, 0, this.w, this.h);
-        var cy = (this.rinkTop + this.rinkBot) / 2;
+        var cy = this.playTop + this.playH / 2;
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.fillStyle = '#FFD700';
         var big = Math.max(24, this.w * 0.08);
@@ -835,7 +858,6 @@
         ctx.fillStyle = '#FFF';
         ctx.font = Math.max(16, this.w * 0.05) + 'px "Segoe UI",Arial,sans-serif';
         ctx.fillText('+' + (this.level * 100) + ' pistett\u00E4', this.w / 2, cy + big * 2);
-        this.drawParticles();
     };
 
     // =============================================
@@ -889,7 +911,6 @@
 
         if (img) {
             if (glow) { ctx.shadowColor = '#FFD700'; ctx.shadowBlur = 14; }
-            // Säilytä kuvasuhde
             var aspect = img.width / img.height;
             var drawW, drawH;
             if (aspect >= 1) {

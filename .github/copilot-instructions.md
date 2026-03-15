@@ -2,7 +2,7 @@
 
 ## Projektin yleiskuvaus
 
-Tämä on **"Kaukalon Ylitys"** – selainpohjainen HTML5 Canvas -jääkiekkopeli lapsille. Pelaaja valitsee suomalaisen jääkiekkojoukkueen logon ja ylittää kaukalon alhaalta ylös väistellen ylhäältä tulevia vastustajien logoja. Peli muistuttaa "Frogger"/"Why did the chicken cross the road" -tyyppisiä pelejä.
+Tämä on **"Kaukalon Ylitys"** – selainpohjainen HTML5 Canvas -jääkiekkopeli lapsille. Pelaaja valitsee suomalaisen jääkiekkojoukkueen logon ja ylittää kaukalon vasemmalta oikealle väistellen ylhäältä ja alhaalta tulevia vastustajien logoja. Peli muistuttaa "Frogger"/"Why did the chicken cross the road" -tyyppisiä pelejä.
 
 ## Tekninen arkkitehtuuri
 
@@ -30,36 +30,37 @@ Tämä on **"Kaukalon Ylitys"** – selainpohjainen HTML5 Canvas -jääkiekkopel
 |------|--------|
 | `MENU` | Päävalikko – animoitu logo, PELAA-nappi |
 | `SELECT` | Joukkueen valinta – 3-sarakkeen ruudukko |
-| `PLAYING` | Aktiivinen pelitila – pelaaja liikkuu, esteet tulevat ylhäältä |
+| `PLAYING` | Aktiivinen pelitila – pelaaja liikkuu, esteet tulevat ylhäältä ja alhaalta |
 | `LEVEL_COMPLETE` | Kenttä läpäisty – partikkeliefekti, 2s viive |
 | `GAME_OVER` | Peli ohi – pisteet, ennätys, uudestaan/valikko-napit |
 
 ### Pelin ydinmekaniikka (Frogger-tyylinen)
-- **Pystykaukalo**: oikean jääkiekkokaukalon grafiikka portrait-tilassa (pyöristetyt kulmat, maaliviivat, crease, siniset viivat, keskiviiva, aloitusympyrät)
-- **Kaistajärjestelmä**: aloituskaista (alhaalla, lane 0) + 6 estekaistaa (lane 1–6) + maalikaista (ylhäällä, lane 7)
-- **Pelaaja etenee** alhaalta ylös painamalla SEURAAVA-nappia (yksi kaista kerrallaan)
-- **Vain SEURAAVA-nappi** – ajoituspohjainen pelattavuus (ei TAKAISIN/YLÖS/ALAS)
-- **Esteet** ovat muiden joukkueiden logoja, liikkuvat **vaakasuunnassa** kaistoissaan (vuorotellen vasemmalle/oikealle)
-- **Per-kaista spawn-järjestelmä**: jokaisella kaistalla oma ajastin ja suunta
+- **Vaakakaukalo**: oikean jääkiekkokaukalon grafiikka landscape-suuntaisena, scrollaava (pyöristetyt kulmat, maaliviivat, crease, siniset viivat, keskiviiva, aloitusympyrät)
+- **Sarakejärjestelmä**: aloitussarake (vasemmalla, step 0) + 8 estesaraketta (step 1–8) + maalisarake (oikealla, step 9)
+- **Pelaaja etenee** vasemmalta oikealle painamalla SEURAAVA-nappia (yksi sarake kerrallaan)
+- **Kamera scrollaa** oikealle pelaajan edetessä – pelaaja pysyy ~30% vasemmasta reunasta
+- **Vain SEURAAVA-nappi** – ajoituspohjainen pelattavuus
+- **Esteet** ovat muiden joukkueiden logoja, liikkuvat **pystysuunnassa** sarakkeissaan (vuorotellen ylös/alas)
+- **Per-sarake spawn-järjestelmä**: jokaisella sarakkeella oma ajastin ja suunta
 - Pelaajan **valitsema joukkue ei esiinny esteenä**
-- **Kenttä läpäisty** kun pelaaja saavuttaa yläosan maalikaistan (lane 7)
+- **Kenttä läpäisty** kun pelaaja saavuttaa oikean reunan maalisarakkeen (step 9)
 - Jokainen kenttä: esteet nopeampia + tiheämpi ilmestymistahti
 - **3 elämää**, törmäyksen jälkeen 1.5s **suoja-aika** (vilkkuefekti)
-- **Törmäysefekti**: punainen välähdys kaukalon päällä, "TÖRMÄYS!"-teksti, ruudun tärinä
+- **Törmäysefekti**: punainen välähdys pelialueen päällä, "TÖRMÄYS!"-teksti, ruudun tärinä
 - **Pistelasku**: kenttä × 100 pistettä
 
 ### Canvas-piirtojärjestys (PLAYING-tilassa)
-1. `drawRink()` – oikea jääkiekkokaukalo (pyöristetyt kulmat, maaliviivat, crease, verkko, siniset/punaiset viivat, aloitusympyrät)
-2. `drawObstacles()` – vastustajien logot kaistoissa (vaakasuora liike)
-3. `drawPlayer()` – pelaajan logo ruudun keskellä (vilkkuu suoja-aikana)
-4. `drawParticles()` – partikkeliefektit
-5. `drawHitFlash()` – punainen törmäysvälähdys
+1. `drawRink()` – vaakakaukalo maailmakoordinaateissa (kamera-transform)
+2. `drawObstacles()` – vastustajien logot sarakkeissa (pystysuora liike)
+3. `drawPlayer()` – pelaajan logo sarakkeensa keskellä (vilkkuu suoja-aikana)
+4. `drawParticles()` – partikkeliefektit (maailmakoordinaatit)
+5. `drawHitFlash()` – punainen törmäysvälähdys (ruutukoordinaatit)
 6. `drawHUD()` – yläpalkki (elämät, kenttä, pisteet)
-7. `drawControls()` – iso SEURAAVA-nappi + kaistaindikaattori
+7. `drawControls()` – iso SEURAAVA-nappi + etenemispallot
 
 ### Layout (portrait-optimoitu)
 - **HUD** (yläpalkki): ~5.2% ruudun korkeudesta
-- **Kaukalo** (pelialue): HUD:n ja ohjaimien välissä, pelaaja etenee alhaalta ylös
+- **Pelialue**: HUD:n ja ohjaimien välissä, kamera scrollaa vaakasuunnassa
 - **Ohjaimet** (alapalkki): ~10% ruudun korkeudesta, yksi iso SEURAAVA-nappi
 
 ## Koodauskonventiot
