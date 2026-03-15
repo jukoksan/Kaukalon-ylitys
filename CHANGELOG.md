@@ -7,6 +7,11 @@ ja projekti noudattaa [Semantic Versioning](https://semver.org/lang/fi/) -versio
 
 ## [Unreleased]
 
+## [4.1.0] - 2026-03-15
+
+### Lisätty
+- VAIKEA-vaikeustaso: kaikki estesarakkeet aktiivisia alusta asti, ei turva-alueita
+
 ## [4.0.0] - 2026-03-15
 
 ### Muutettu
