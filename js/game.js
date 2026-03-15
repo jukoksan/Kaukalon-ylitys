@@ -136,10 +136,11 @@
         var self = this;
         for (var i = 0; i < TEAMS.length; i++) {
             (function(team) {
+                if (!team.logoFile) return;
                 var img = new Image();
                 img.onload = function() { self.logoImages[team.id] = img; };
                 img.onerror = function() { /* fallback piirrettyyn logoon */ };
-                img.src = 'logos/' + team.id + '.png';
+                img.src = 'logos/' + team.logoFile;
             })(TEAMS[i]);
         }
     };
