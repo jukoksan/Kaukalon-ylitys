@@ -7,6 +7,24 @@ ja projekti noudattaa [Semantic Versioning](https://semver.org/lang/fi/) -versio
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-03-15
+
+### Muutettu
+- **Frogger-tyylinen pelimekaniikka**: pelaaja etenee alhaalta ylös pystykaukalossa
+- Esteet liikkuvat vaakasuunnassa kaistoissa (vuorotellen vasemmalle/oikealle)
+- Vain yksi iso SEURAAVA-nappi – ajoituspohjainen pelattavuus
+- Poistettu TAKAISIN-, YLÖS- ja ALAS-napit
+- **Oikean jääkiekkokaukalon grafiikka**: pyöristetyt kulmat, maaliviivat, crease-alueet, maaliverkkoristikko, siniset viivat, punainen keskiviiva, keskiympyrä, aloitusympyrät hash-merkeillä
+- **Törmäysefekti**: punainen välähdys kaukalon päällä, "TÖRMÄYS!"-teksti, ruudun tärinä
+- **Joukkuelogojen muodot**: ympyrä, kilpi, timantti ja pata – logomuoto per joukkue
+- Per-kaista spawn-järjestelmä tasopohjainen vaikeusasteella
+- Kaukalon layout optimoitu portrait-tilaan (pienemmät ohjaimet, suurempi pelialue)
+
+### Lisätty
+- `logo`-kenttä joukkuetietoihin (`teams.js`) – muoto per joukkue
+- Törmäysilmoitus "TÖRMÄYS!" + "Elämiä jäljellä"
+- Kaista-ilmaisinpallot SEURAAVA-napin sisällä
+
 ## [2.0.0] - 2026-03-15
 
 ### Muutettu

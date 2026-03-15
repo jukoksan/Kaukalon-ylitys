@@ -1,133 +1,87 @@
 // ============================================
-// KAUKALON YLITYS - Jääkiekkopeli v2
-// Kaistapohjainen: vasemmalta oikealle askel kerrallaan
-// Esteet tulevat ylhäältä alas kaistoissa
+// KAUKALON YLITYS v3 – Frogger-tyylinen
+// Pystykaukalo, pelaaja alhaalta ylös
+// Esteet liikkuvat vaakasuunnassa kaistoissa
+// Vain SEURAAVA-nappi
 // ============================================
 
 (function () {
     'use strict';
 
-    // ---- Pelitilat ----
-    var STATE = {
-        MENU: 0,
-        SELECT: 1,
-        PLAYING: 2,
-        LEVEL_COMPLETE: 3,
-        GAME_OVER: 4
-    };
+    var STATE = { MENU: 0, SELECT: 1, PLAYING: 2, LEVEL_COMPLETE: 3, GAME_OVER: 4 };
+    var NUM_LANES = 6; // estekaistat (1–6), lane 0 = aloitus, lane 7 = maali
 
     // ---- Värit ----
-    var ICE_COLOR = '#E8F4FD';
-    var BOARD_COLOR = '#2C3E50';
+    var HUD_BG = '#1B2838';
+    var CTRL_BG = '#0D1520';
+    var BOARD_BLUE = '#1B3A6B';
     var RED_LINE = '#CC0000';
     var BLUE_LINE = '#003893';
-    var LANE_LIGHT = 'rgba(255,255,255,0.04)';
-    var LANE_DARK = 'rgba(0,0,0,0.03)';
-    var SAFE_COLOR = 'rgba(80, 200, 120, 0.25)';
-    var START_COLOR = 'rgba(80, 150, 220, 0.2)';
-    var HUD_BG = '#1B2838';
-    var CTRL_BG = '#111D2B';
 
-    // ---- Kaistamäärä ----
-    var NUM_LANES = 6;
-
-    // ---- Äänet (Web Audio API) ----
+    // ---- Äänet ----
     var audioCtx = null;
-
-    function playTone(freq, duration, type) {
+    function tone(freq, dur, type) {
         try {
-            if (!audioCtx) {
-                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-            }
+            if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
             if (audioCtx.state === 'suspended') audioCtx.resume();
-            var osc = audioCtx.createOscillator();
-            var gain = audioCtx.createGain();
-            osc.connect(gain);
-            gain.connect(audioCtx.destination);
-            osc.type = type || 'square';
-            osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
-            gain.gain.setValueAtTime(0.06, audioCtx.currentTime);
-            gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
-            osc.start(audioCtx.currentTime);
-            osc.stop(audioCtx.currentTime + duration);
-        } catch (e) { /* äänet ei tuettuja */ }
+            var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+            o.connect(g); g.connect(audioCtx.destination);
+            o.type = type || 'sine';
+            o.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            g.gain.setValueAtTime(0.06, audioCtx.currentTime);
+            g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+            o.start(); o.stop(audioCtx.currentTime + dur);
+        } catch (e) {}
     }
-
-    function sfxStep() { playTone(520, 0.06, 'sine'); }
-    function sfxBack() { playTone(380, 0.06, 'sine'); }
-    function sfxHit() { playTone(150, 0.3, 'sawtooth'); }
-    function sfxSelect() { playTone(660, 0.08, 'sine'); }
-    function sfxLevel() {
-        playTone(523, 0.12, 'sine');
-        setTimeout(function () { playTone(659, 0.12, 'sine'); }, 120);
-        setTimeout(function () { playTone(784, 0.25, 'sine'); }, 240);
-    }
-    function sfxGameOver() {
-        playTone(400, 0.15, 'square');
-        setTimeout(function () { playTone(300, 0.15, 'square'); }, 160);
-        setTimeout(function () { playTone(200, 0.4, 'square'); }, 320);
-    }
+    function sfxStep()  { tone(520, 0.06); }
+    function sfxHit()   { tone(150, 0.35, 'sawtooth'); }
+    function sfxSelect(){ tone(660, 0.08); }
+    function sfxLevel() { tone(523, 0.12); setTimeout(function(){ tone(659, 0.12); }, 120); setTimeout(function(){ tone(784, 0.25); }, 240); }
+    function sfxGameOver() { tone(400, 0.15, 'square'); setTimeout(function(){ tone(300, 0.15, 'square'); }, 160); setTimeout(function(){ tone(200, 0.4, 'square'); }, 320); }
 
     // ---- Partikkeli ----
     function Particle(x, y, color) {
-        this.x = x;
-        this.y = y;
-        this.vx = (Math.random() - 0.5) * 280;
-        this.vy = (Math.random() - 0.5) * 280;
-        this.life = 1.0;
-        this.decay = 1.4 + Math.random() * 1.4;
-        this.color = color;
-        this.size = 2 + Math.random() * 4;
+        this.x = x; this.y = y;
+        this.vx = (Math.random() - 0.5) * 300;
+        this.vy = (Math.random() - 0.5) * 300;
+        this.life = 1; this.decay = 1.2 + Math.random() * 1.5;
+        this.color = color; this.size = 2 + Math.random() * 5;
     }
-    Particle.prototype.update = function (dt) {
-        this.x += this.vx * dt;
-        this.y += this.vy * dt;
-        this.vy += 180 * dt;
-        this.life -= this.decay * dt;
+    Particle.prototype.update = function(dt) {
+        this.x += this.vx * dt; this.y += this.vy * dt;
+        this.vy += 200 * dt; this.life -= this.decay * dt;
     };
-    Particle.prototype.alive = function () { return this.life > 0; };
-    Particle.prototype.draw = function (ctx) {
+    Particle.prototype.alive = function() { return this.life > 0; };
+    Particle.prototype.draw = function(ctx) {
         ctx.globalAlpha = Math.max(0, this.life);
         ctx.fillStyle = this.color;
-        ctx.beginPath();
-        ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.beginPath(); ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2); ctx.fill();
         ctx.globalAlpha = 1;
     };
 
-    // ---- Este (vastustajan logo) ----
-    function Obstacle(lane, y, team, speed, size) {
-        this.lane = lane;
-        this.x = 0; // lasketaan piirrettäessä
-        this.y = y;
-        this.team = team;
-        this.speed = speed;
-        this.size = size;
+    // ---- Este ----
+    function Obstacle(lane, x, dir, team, speed, size) {
+        this.lane = lane; this.x = x; this.dir = dir;
+        this.team = team; this.speed = speed; this.size = size;
+        this.y = 0; // lasketaan päivityksessä
     }
-    Obstacle.prototype.update = function (dt) {
-        this.y += this.speed * dt;
-    };
 
     // ============================================
-    // PELI-LUOKKA
+    // PELI
     // ============================================
     function Game() {
         this.canvas = document.getElementById('gameCanvas');
         this.ctx = this.canvas.getContext('2d');
 
-        // Tila
         this.state = STATE.MENU;
         this.selectedTeam = null;
         this.selectedTeamIndex = -1;
 
-        // Pelaaja (kaistapohjainen)
-        this.playerLane = 0;     // 0 = vasen (aloitus), NUM_LANES+1 = oikea (maali)
-        this.playerY = 0;        // pystysijainti kaistalla
+        // Pelaaja
+        this.playerLane = 0;
         this.playerSize = 0;
-        this.playerTargetY = 0;  // animoitu siirto
-        this.playerAnimProgress = 1; // 0..1, 1 = valmis
 
-        // Pelidata
+        // Data
         this.obstacles = [];
         this.particles = [];
         this.level = 1;
@@ -135,122 +89,132 @@
         this.score = 0;
         this.highScore = parseInt(localStorage.getItem('kaukaloPeliHighScore')) || 0;
 
+        // Kaistakonfiguraatiot (per estekaista)
+        this.laneConfigs = [];
+
         // Ajastimet
         this.lastTime = 0;
-        this.spawnTimer = 0;
         this.stateTimer = 0;
         this.invincibleTimer = 0;
         this.stepCooldown = 0;
+        this.hitFlashTimer = 0;
 
         // Layout
-        this.w = 0;
-        this.h = 0;
-        this.hudHeight = 0;
-        this.controlHeight = 0;
-        this.rinkTop = 0;
-        this.rinkBottom = 0;
-        this.rinkHeight = 0;
-        this.rinkLeft = 0;
-        this.rinkRight = 0;
-        this.rinkWidth = 0;
-        this.laneWidth = 0;
+        this.w = 0; this.h = 0;
+        this.hudH = 0; this.ctrlH = 0;
+        this.rinkTop = 0; this.rinkBot = 0; this.rinkH = 0;
+        this.rinkLeft = 0; this.rinkRight = 0; this.rinkW = 0;
         this.logoSize = 0;
 
-        // Nappien viitteet
+        // Napit
         this.nextBtn = null;
-        this.backBtn = null;
-        this.upBtn = null;
-        this.downBtn = null;
         this.menuPlayBtn = null;
         this.selectPlayBtn = null;
-        this.gameOverRestartBtn = null;
-        this.gameOverMenuBtn = null;
+        this.goRestartBtn = null;
+        this.goMenuBtn = null;
 
         // Efektit
-        this.shakeAmount = 0;
-        this.shakeDuration = 0;
+        this.shakeAmt = 0; this.shakeDur = 0;
         this.menuPulse = 0;
 
-        // DPR
         this.dpr = window.devicePixelRatio || 1;
-
         this.resize();
         this.setupInput();
 
         var self = this;
-        window.addEventListener('resize', function () { self.resize(); });
-        window.addEventListener('orientationchange', function () {
-            setTimeout(function () { self.resize(); }, 120);
-        });
-
-        requestAnimationFrame(function (t) { self.loop(t); });
+        window.addEventListener('resize', function() { self.resize(); });
+        window.addEventListener('orientationchange', function() { setTimeout(function() { self.resize(); }, 150); });
+        requestAnimationFrame(function(t) { self.loop(t); });
     }
 
-    // ---- Koon laskenta ----
-    Game.prototype.resize = function () {
-        var dpr = window.devicePixelRatio || 1;
-        this.dpr = dpr;
+    // ---- Layout ----
+    Game.prototype.resize = function() {
+        this.dpr = window.devicePixelRatio || 1;
         this.w = window.innerWidth;
         this.h = window.innerHeight;
-        this.canvas.width = this.w * dpr;
-        this.canvas.height = this.h * dpr;
+        this.canvas.width = this.w * this.dpr;
+        this.canvas.height = this.h * this.dpr;
         this.canvas.style.width = this.w + 'px';
         this.canvas.style.height = this.h + 'px';
-        this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
 
-        this.hudHeight = Math.max(40, this.h * 0.055);
-        this.controlHeight = Math.max(110, this.h * 0.18);
-        this.rinkTop = this.hudHeight;
-        this.rinkBottom = this.h - this.controlHeight;
-        this.rinkHeight = this.rinkBottom - this.rinkTop;
+        this.hudH = Math.max(38, this.h * 0.052);
+        this.ctrlH = Math.max(70, this.h * 0.10);
+        this.rinkTop = this.hudH;
+        this.rinkBot = this.h - this.ctrlH;
+        this.rinkH = this.rinkBot - this.rinkTop;
 
-        // Kaukalon leveys: koko ruudun leveys
-        this.rinkLeft = 0;
-        this.rinkRight = this.w;
-        this.rinkWidth = this.w;
+        var pad = Math.max(4, this.w * 0.02);
+        this.rinkLeft = pad;
+        this.rinkRight = this.w - pad;
+        this.rinkW = this.rinkRight - this.rinkLeft;
 
-        // Kaista = aloitus + NUM_LANES estekaistaaa + maali = NUM_LANES + 2 aluetta
-        // Mutta kaistalevey-laskussa: aloitus ja maali ovat kapeampia
-        var totalSlots = NUM_LANES + 2;
-        this.laneWidth = this.rinkWidth / totalSlots;
-
-        this.logoSize = Math.max(22, Math.min(this.laneWidth * 0.6, this.rinkHeight / 14));
-        this.playerSize = this.logoSize * 1.15;
+        this.logoSize = Math.max(20, Math.min(this.rinkW / 9, this.rinkH / (NUM_LANES + 3)));
+        this.playerSize = this.logoSize * 1.2;
     };
 
-    // ---- Kaistan keskikohta X ----
-    Game.prototype.getLaneX = function (lane) {
-        // lane 0 = aloitus (vasen), lane 1..NUM_LANES = estekaistat, lane NUM_LANES+1 = maali (oikea)
-        return this.rinkLeft + this.laneWidth * lane + this.laneWidth / 2;
+    // Kaistan Y-keskikohta (lane 0 = alhaalla, lane 7 = ylhäällä)
+    Game.prototype.getLaneY = function(lane) {
+        var total = NUM_LANES + 2;
+        return this.rinkBot - (lane + 0.5) * (this.rinkH / total);
     };
 
-    // ---- Syötteiden alustus ----
-    Game.prototype.setupInput = function () {
+    // ---- Input ----
+    Game.prototype.setupInput = function() {
         var self = this;
-        var opts = { passive: false };
-
-        this.canvas.addEventListener('touchstart', function (e) { self.onTouch(e); }, opts);
-        this.canvas.addEventListener('touchmove', function (e) { e.preventDefault(); }, opts);
-        this.canvas.addEventListener('touchend', function (e) { e.preventDefault(); }, opts);
-
-        this.canvas.addEventListener('mousedown', function (e) { self.onMouse(e); });
-
-        window.addEventListener('keydown', function (e) { self.onKey(e); });
+        this.canvas.addEventListener('touchstart', function(e) { e.preventDefault(); self.onInput(e); }, { passive: false });
+        this.canvas.addEventListener('touchmove', function(e) { e.preventDefault(); }, { passive: false });
+        this.canvas.addEventListener('mousedown', function(e) { self.onInput(e); });
+        window.addEventListener('keydown', function(e) { self.onKey(e); });
     };
 
-    // ---- Pelisilmukka ----
-    Game.prototype.loop = function (ts) {
+    Game.prototype.getPos = function(e) {
+        var r = this.canvas.getBoundingClientRect();
+        var src = e.changedTouches ? e.changedTouches[0] : e;
+        return { x: src.clientX - r.left, y: src.clientY - r.top };
+    };
+
+    Game.prototype.hit = function(btn, x, y) {
+        return btn && x >= btn.x && x <= btn.x + btn.w && y >= btn.y && y <= btn.y + btn.h;
+    };
+
+    Game.prototype.onInput = function(e) {
+        var p = this.getPos(e);
+        switch (this.state) {
+            case STATE.MENU: this.handleMenuInput(p.x, p.y); break;
+            case STATE.SELECT: this.handleSelectInput(p.x, p.y); break;
+            case STATE.PLAYING:
+                if (this.hit(this.nextBtn, p.x, p.y)) this.stepForward();
+                break;
+            case STATE.LEVEL_COMPLETE: this.stateTimer = 0; break;
+            case STATE.GAME_OVER: this.handleGOInput(p.x, p.y); break;
+        }
+    };
+
+    Game.prototype.onKey = function(e) {
+        if (this.state === STATE.PLAYING) {
+            if (e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === ' ' || e.key === 'd' || e.key === 'w') {
+                this.stepForward();
+                e.preventDefault();
+            }
+        } else if (e.key === 'Enter' || e.key === ' ') {
+            this.onInput({ clientX: this.w / 2 + this.canvas.getBoundingClientRect().left,
+                           clientY: this.h * 0.65 + this.canvas.getBoundingClientRect().top });
+            e.preventDefault();
+        }
+    };
+
+    // ---- Silmukka ----
+    Game.prototype.loop = function(ts) {
         var dt = Math.min((ts - this.lastTime) / 1000, 0.05);
         this.lastTime = ts;
-
         this.update(dt);
         this.render();
-
         var self = this;
-        requestAnimationFrame(function (t) { self.loop(t); });
+        requestAnimationFrame(function(t) { self.loop(t); });
     };
 
-    Game.prototype.update = function (dt) {
+    Game.prototype.update = function(dt) {
         // Partikkelit
         var alive = [];
         for (var i = 0; i < this.particles.length; i++) {
@@ -259,32 +223,20 @@
         }
         this.particles = alive;
 
-        // Tärinä
-        if (this.shakeDuration > 0) {
-            this.shakeDuration -= dt;
-            this.shakeAmount *= 0.88;
-        } else {
-            this.shakeAmount = 0;
-        }
-
+        if (this.shakeDur > 0) { this.shakeDur -= dt; this.shakeAmt *= 0.85; }
+        else this.shakeAmt = 0;
         this.menuPulse += dt;
-
         if (this.stepCooldown > 0) this.stepCooldown -= dt;
+        if (this.hitFlashTimer > 0) this.hitFlashTimer -= dt;
 
         if (this.state === STATE.PLAYING) this.updatePlaying(dt);
         else if (this.state === STATE.LEVEL_COMPLETE) this.updateLevelComplete(dt);
     };
 
-    Game.prototype.render = function () {
+    Game.prototype.render = function() {
         var ctx = this.ctx;
         ctx.save();
-
-        if (this.shakeAmount > 0.5) {
-            var sx = (Math.random() - 0.5) * this.shakeAmount;
-            var sy = (Math.random() - 0.5) * this.shakeAmount;
-            ctx.translate(sx, sy);
-        }
-
+        if (this.shakeAmt > 0.5) ctx.translate((Math.random()-0.5)*this.shakeAmt, (Math.random()-0.5)*this.shakeAmt);
         switch (this.state) {
             case STATE.MENU: this.renderMenu(); break;
             case STATE.SELECT: this.renderSelect(); break;
@@ -292,288 +244,190 @@
             case STATE.LEVEL_COMPLETE: this.renderLevelComplete(); break;
             case STATE.GAME_OVER: this.renderGameOver(); break;
         }
-
         ctx.restore();
     };
 
     // =============================================
     // VALIKKO
     // =============================================
-    Game.prototype.renderMenu = function () {
-        var ctx = this.ctx;
-        var w = this.w, h = this.h;
-
+    Game.prototype.renderMenu = function() {
+        var ctx = this.ctx, w = this.w, h = this.h;
         var bg = ctx.createLinearGradient(0, 0, 0, h);
-        bg.addColorStop(0, '#0a1628');
-        bg.addColorStop(0.5, '#152a45');
-        bg.addColorStop(1, '#0a1628');
-        ctx.fillStyle = bg;
-        ctx.fillRect(0, 0, w, h);
+        bg.addColorStop(0, '#0a1628'); bg.addColorStop(0.5, '#152a45'); bg.addColorStop(1, '#0a1628');
+        ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
 
-        // Koristeympyrät
-        ctx.strokeStyle = 'rgba(100,180,255,0.06)';
-        ctx.lineWidth = 2;
-        for (var i = 0; i < 5; i++) {
-            ctx.beginPath();
-            ctx.arc(w / 2, h * 0.35, 40 + i * 35, 0, Math.PI * 2);
-            ctx.stroke();
-        }
+        ctx.strokeStyle = 'rgba(100,180,255,0.06)'; ctx.lineWidth = 2;
+        for (var i = 0; i < 5; i++) { ctx.beginPath(); ctx.arc(w/2, h*0.33, 40+i*35, 0, Math.PI*2); ctx.stroke(); }
 
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        var ts = Math.max(24, w * 0.08);
+        ctx.font = 'bold ' + ts + 'px "Segoe UI",Arial,sans-serif';
+        ctx.fillStyle = '#FFF';
+        ctx.fillText('\u{1F3D2} KAUKALON', w/2, h*0.15);
+        ctx.fillText('YLITYS \u{1F3D2}', w/2, h*0.15 + ts*1.2);
 
-        var titleSize = Math.max(26, w * 0.085);
-        ctx.font = 'bold ' + titleSize + 'px "Segoe UI", Arial, sans-serif';
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fillText('\u{1F3D2} KAUKALON', w / 2, h * 0.18);
-        ctx.fillText('YLITYS \u{1F3D2}', w / 2, h * 0.18 + titleSize * 1.2);
-
-        var subSize = Math.max(13, w * 0.038);
-        ctx.font = subSize + 'px "Segoe UI", Arial, sans-serif';
+        ctx.font = Math.max(12, w*0.035) + 'px "Segoe UI",Arial,sans-serif';
         ctx.fillStyle = '#7BAACC';
-        ctx.fillText('J\u00E4\u00E4kiekkoseikkailupeli', w / 2, h * 0.35);
+        ctx.fillText('J\u00E4\u00E4kiekkoseikkailupeli lapsille', w/2, h*0.32);
 
-        // Esimerkkilogo
-        var demoTeam = TEAMS[0];
-        var pulse = 1 + Math.sin(this.menuPulse * 2) * 0.06;
-        this.drawTeamLogo(demoTeam, w / 2, h * 0.48, 50 * pulse, true);
+        var pulse = 1 + Math.sin(this.menuPulse*2)*0.06;
+        this.drawTeamLogo(TEAMS[0], w/2, h*0.45, 50*pulse, true);
 
-        // PELAA
-        var btnW = w * 0.55;
-        var btnH = Math.max(48, h * 0.07);
-        var btnX = (w - btnW) / 2;
-        var btnY = h * 0.62;
-        this.menuPlayBtn = { x: btnX, y: btnY, w: btnW, h: btnH };
-
-        var glow = 0.6 + Math.sin(this.menuPulse * 3) * 0.4;
-        ctx.shadowColor = 'rgba(68,136,204,' + glow + ')';
-        ctx.shadowBlur = 18;
-        ctx.fillStyle = '#2266AA';
-        this.roundRect(btnX, btnY, btnW, btnH, btnH / 2);
-        ctx.fill();
+        var bw = w*0.55, bh = Math.max(48, h*0.065), bx = (w-bw)/2, by = h*0.60;
+        this.menuPlayBtn = { x: bx, y: by, w: bw, h: bh };
+        var gl = 0.5+Math.sin(this.menuPulse*3)*0.4;
+        ctx.shadowColor = 'rgba(68,136,204,'+gl+')'; ctx.shadowBlur = 18;
+        ctx.fillStyle = '#2266AA'; this.rrFill(bx, by, bw, bh, bh/2);
         ctx.shadowBlur = 0;
-
-        ctx.fillStyle = '#FFFFFF';
-        var btnFont = Math.max(18, btnH * 0.45);
-        ctx.font = 'bold ' + btnFont + 'px "Segoe UI", Arial, sans-serif';
-        ctx.fillText('PELAA \u25B6', w / 2, btnY + btnH / 2);
+        ctx.fillStyle = '#FFF'; ctx.font = 'bold '+Math.max(17,bh*0.44)+'px "Segoe UI",Arial,sans-serif';
+        ctx.fillText('PELAA \u25B6', w/2, by+bh/2);
 
         if (this.highScore > 0) {
-            ctx.fillStyle = '#FFD700';
-            ctx.font = (Math.max(14, w * 0.04)) + 'px "Segoe UI", Arial, sans-serif';
-            ctx.fillText('\u{1F3C6} Enn\u00E4tys: ' + this.highScore, w / 2, h * 0.76);
+            ctx.fillStyle = '#FFD700'; ctx.font = Math.max(14,w*0.04)+'px "Segoe UI",Arial,sans-serif';
+            ctx.fillText('\u{1F3C6} Enn\u00E4tys: '+this.highScore, w/2, h*0.73);
         }
-
-        ctx.fillStyle = 'rgba(255,255,255,0.35)';
-        ctx.font = (Math.max(11, w * 0.03)) + 'px "Segoe UI", Arial, sans-serif';
-        ctx.fillText('Ylitä kaukalo väistelemällä vastustajia!', w / 2, h * 0.88);
-        ctx.fillText('Paina SEURAAVA edetäksesi \u27A1\uFE0F', w / 2, h * 0.92);
+        ctx.fillStyle = 'rgba(255,255,255,0.3)'; ctx.font = Math.max(11,w*0.028)+'px "Segoe UI",Arial,sans-serif';
+        ctx.fillText('Paina SEURAAVA ylitt\u00E4\u00E4ksesi kaukalo!', w/2, h*0.86);
+        ctx.fillText('V\u00E4istele vastustajia \u2013 ajoitus ratkaisee!', w/2, h*0.90);
     };
 
-    Game.prototype.handleMenuInput = function (x, y) {
-        var btn = this.menuPlayBtn;
-        if (btn && x >= btn.x && x <= btn.x + btn.w && y >= btn.y && y <= btn.y + btn.h) {
-            this.state = STATE.SELECT;
-            sfxSelect();
-        }
+    Game.prototype.handleMenuInput = function(x, y) {
+        if (this.hit(this.menuPlayBtn, x, y)) { this.state = STATE.SELECT; sfxSelect(); }
     };
 
     // =============================================
     // JOUKKUEEN VALINTA
     // =============================================
-    Game.prototype.getSelectLayout = function () {
-        var cols = 3;
-        var rows = Math.ceil(TEAMS.length / cols);
-        var pad = 8;
-        var headerH = this.h * 0.09;
-        var footerH = this.h * 0.09;
-        var gridTop = headerH + pad;
-        var gridBottom = this.h - footerH - pad;
-        var gridH = gridBottom - gridTop;
-        var cellW = (this.w - pad * (cols + 1)) / cols;
-        var cellH = Math.min(gridH / rows, cellW * 1.3);
-        var actualH = cellH * rows;
-        var startY = gridTop + (gridH - actualH) / 2;
-
+    Game.prototype.getSelectLayout = function() {
+        var cols = 3, rows = Math.ceil(TEAMS.length / cols), pad = 6;
+        var hH = this.h * 0.08, fH = this.h * 0.085;
+        var gTop = hH + pad, gBot = this.h - fH - pad, gH = gBot - gTop;
+        var cW = (this.w - pad*(cols+1)) / cols;
+        var cH = Math.min(gH / rows, cW * 1.25);
+        var aH = cH * rows, sY = gTop + (gH - aH) / 2;
         var cells = [];
         for (var i = 0; i < TEAMS.length; i++) {
-            var col = i % cols;
-            var row = Math.floor(i / cols);
-            cells.push({
-                team: TEAMS[i],
-                x: pad + col * (cellW + pad),
-                y: startY + row * cellH,
-                w: cellW,
-                h: cellH,
-                index: i
-            });
+            cells.push({ team: TEAMS[i], x: pad + (i%cols)*(cW+pad), y: sY + Math.floor(i/cols)*cH, w: cW, h: cH, idx: i });
         }
-
-        return {
-            cells: cells,
-            headerH: headerH,
-            footerH: footerH,
-            btnY: this.h - footerH
-        };
+        return { cells: cells, hH: hH, fH: fH, btnY: this.h - fH };
     };
 
-    Game.prototype.renderSelect = function () {
-        var ctx = this.ctx;
-        var w = this.w, h = this.h;
+    Game.prototype.renderSelect = function() {
+        var ctx = this.ctx, w = this.w, h = this.h;
+        var bg = ctx.createLinearGradient(0,0,0,h);
+        bg.addColorStop(0,'#0a1628'); bg.addColorStop(1,'#142840');
+        ctx.fillStyle = bg; ctx.fillRect(0,0,w,h);
+        var L = this.getSelectLayout();
 
-        var bg = ctx.createLinearGradient(0, 0, 0, h);
-        bg.addColorStop(0, '#0a1628');
-        bg.addColorStop(1, '#142840');
-        ctx.fillStyle = bg;
-        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle='#FFF'; ctx.textAlign='center'; ctx.textBaseline='middle';
+        ctx.font = 'bold '+Math.max(15,w*0.045)+'px "Segoe UI",Arial,sans-serif';
+        ctx.fillText('VALITSE JOUKKUEESI', w/2, L.hH/2);
 
-        var layout = this.getSelectLayout();
-
-        ctx.fillStyle = '#FFFFFF';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        var headSize = Math.max(16, w * 0.05);
-        ctx.font = 'bold ' + headSize + 'px "Segoe UI", Arial, sans-serif';
-        ctx.fillText('VALITSE JOUKKUEESI', w / 2, layout.headerH / 2);
-
-        for (var i = 0; i < layout.cells.length; i++) {
-            var cell = layout.cells[i];
-            var sel = (this.selectedTeamIndex === cell.index);
-
+        for (var i = 0; i < L.cells.length; i++) {
+            var c = L.cells[i], sel = (this.selectedTeamIndex === c.idx);
             ctx.fillStyle = sel ? 'rgba(100,180,255,0.25)' : 'rgba(255,255,255,0.04)';
-            this.roundRect(cell.x, cell.y + 2, cell.w, cell.h - 4, 8);
-            ctx.fill();
-
-            if (sel) {
-                ctx.strokeStyle = '#4488FF';
-                ctx.lineWidth = 2.5;
-                this.roundRect(cell.x, cell.y + 2, cell.w, cell.h - 4, 8);
-                ctx.stroke();
-            }
-
-            var logoS = Math.min(cell.w * 0.48, (cell.h - 22) * 0.55);
-            var lcx = cell.x + cell.w / 2;
-            var lcy = cell.y + cell.h * 0.38;
-            this.drawTeamLogo(cell.team, lcx, lcy, logoS, sel);
-
-            ctx.fillStyle = sel ? '#FFFFFF' : 'rgba(255,255,255,0.65)';
-            var nameSize = Math.max(9, logoS * 0.38);
-            ctx.font = nameSize + 'px "Segoe UI", Arial, sans-serif';
-            ctx.textAlign = 'center';
-            ctx.fillText(cell.team.name, lcx, cell.y + cell.h * 0.82);
+            this.rrFill(c.x, c.y+2, c.w, c.h-4, 8);
+            if (sel) { ctx.strokeStyle='#4488FF'; ctx.lineWidth=2.5; this.rrStroke(c.x, c.y+2, c.w, c.h-4, 8); }
+            var ls = Math.min(c.w*0.44, (c.h-20)*0.5);
+            this.drawTeamLogo(c.team, c.x+c.w/2, c.y+c.h*0.36, ls, sel);
+            ctx.fillStyle = sel ? '#FFF' : 'rgba(255,255,255,0.6)';
+            ctx.font = Math.max(8,ls*0.35)+'px "Segoe UI",Arial,sans-serif';
+            ctx.textAlign='center'; ctx.fillText(c.team.name, c.x+c.w/2, c.y+c.h*0.82);
         }
 
         if (this.selectedTeamIndex >= 0) {
-            var btnW = w * 0.5;
-            var btnH = Math.max(42, layout.footerH * 0.7);
-            var btnX = (w - btnW) / 2;
-            var btnY = layout.btnY + (layout.footerH - btnH) / 2;
-            this.selectPlayBtn = { x: btnX, y: btnY, w: btnW, h: btnH };
-
-            ctx.shadowColor = '#44CC44';
-            ctx.shadowBlur = 14;
-            ctx.fillStyle = '#228822';
-            this.roundRect(btnX, btnY, btnW, btnH, btnH / 2);
-            ctx.fill();
-            ctx.shadowBlur = 0;
-
-            ctx.fillStyle = '#FFFFFF';
-            var bfs = Math.max(15, btnH * 0.44);
-            ctx.font = 'bold ' + bfs + 'px "Segoe UI", Arial, sans-serif';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText('PELAA \u25B6', w / 2, btnY + btnH / 2);
+            var bw=w*0.5, bh=Math.max(40,L.fH*0.65), bx=(w-bw)/2, by=L.btnY+(L.fH-bh)/2;
+            this.selectPlayBtn = { x:bx, y:by, w:bw, h:bh };
+            ctx.shadowColor='#44CC44'; ctx.shadowBlur=12;
+            ctx.fillStyle='#228822'; this.rrFill(bx,by,bw,bh,bh/2);
+            ctx.shadowBlur=0;
+            ctx.fillStyle='#FFF'; ctx.font='bold '+Math.max(14,bh*0.42)+'px "Segoe UI",Arial,sans-serif';
+            ctx.textAlign='center'; ctx.textBaseline='middle';
+            ctx.fillText('PELAA \u25B6', w/2, by+bh/2);
         }
     };
 
-    Game.prototype.handleSelectInput = function (x, y) {
-        var layout = this.getSelectLayout();
-
-        for (var i = 0; i < layout.cells.length; i++) {
-            var c = layout.cells[i];
-            if (x >= c.x && x <= c.x + c.w && y >= c.y && y <= c.y + c.h) {
-                this.selectedTeamIndex = c.index;
-                this.selectedTeam = c.team;
-                sfxSelect();
-                return;
+    Game.prototype.handleSelectInput = function(x, y) {
+        var L = this.getSelectLayout();
+        for (var i = 0; i < L.cells.length; i++) {
+            var c = L.cells[i];
+            if (x>=c.x && x<=c.x+c.w && y>=c.y && y<=c.y+c.h) {
+                this.selectedTeamIndex = c.idx; this.selectedTeam = c.team; sfxSelect(); return;
             }
         }
-
-        if (this.selectedTeamIndex >= 0 && this.selectPlayBtn) {
-            var b = this.selectPlayBtn;
-            if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) {
-                this.startGame();
-            }
-        }
+        if (this.selectedTeamIndex >= 0 && this.hit(this.selectPlayBtn, x, y)) this.startGame();
     };
 
     // =============================================
     // PELIN ALOITUS
     // =============================================
-    Game.prototype.startGame = function () {
+    Game.prototype.startGame = function() {
         this.state = STATE.PLAYING;
-        this.level = 1;
-        this.lives = 3;
-        this.score = 0;
-        this.obstacles = [];
-        this.particles = [];
-        this.spawnTimer = 0.8;
-        this.invincibleTimer = 0;
-        this.stepCooldown = 0;
-        this.resetPlayer();
+        this.level = 1; this.lives = 3; this.score = 0;
+        this.obstacles = []; this.particles = [];
+        this.invincibleTimer = 0; this.stepCooldown = 0; this.hitFlashTimer = 0;
+        this.playerLane = 0;
+        this.initLanes();
         sfxSelect();
     };
 
-    Game.prototype.resetPlayer = function () {
-        this.playerLane = 0; // aloituskaista (vasen laita)
-        this.playerY = (this.rinkTop + this.rinkBottom) / 2;
-        this.playerTargetY = this.playerY;
-        this.playerAnimProgress = 1;
+    Game.prototype.initLanes = function() {
+        this.laneConfigs = [];
+        for (var i = 0; i < NUM_LANES; i++) {
+            this.laneConfigs.push({
+                dir: (i % 2 === 0) ? 1 : -1,
+                timer: 0.3 + Math.random() * 1.0
+            });
+        }
     };
 
     // =============================================
     // PELAAMINEN
     // =============================================
-    Game.prototype.updatePlaying = function (dt) {
-        // Suoja-aika
+    Game.prototype.updatePlaying = function(dt) {
         if (this.invincibleTimer > 0) this.invincibleTimer -= dt;
 
-        // Esteiden luonti
-        this.spawnTimer -= dt;
-        if (this.spawnTimer <= 0) {
-            this.spawnObstacle();
-            var baseInterval = 1.0;
-            var factor = Math.max(0.25, 1 - (this.level - 1) * 0.06);
-            this.spawnTimer = baseInterval * factor * (0.6 + Math.random() * 0.8);
-        }
+        // Spawnaus ja liikutus
+        var baseSpeed = this.rinkW * 0.18;
+        var lvlSpeed  = baseSpeed + (this.level - 1) * this.rinkW * 0.02;
+        var baseIntv  = 2.8;
+        var lvlIntv   = Math.max(0.7, baseIntv - (this.level - 1) * 0.15);
 
-        // Liikuta esteitä
-        for (var i = 0; i < this.obstacles.length; i++) {
-            var obs = this.obstacles[i];
-            obs.update(dt);
-            obs.x = this.getLaneX(obs.lane);
-        }
-
-        // Poista ruudulta kadonneet
-        var visible = [];
-        for (var j = 0; j < this.obstacles.length; j++) {
-            if (this.obstacles[j].y < this.rinkBottom + this.obstacles[j].size) {
-                visible.push(this.obstacles[j]);
+        for (var i = 0; i < this.laneConfigs.length; i++) {
+            var lc = this.laneConfigs[i];
+            lc.timer -= dt;
+            if (lc.timer <= 0) {
+                this.spawnInLane(i + 1, lc.dir, lvlSpeed);
+                lc.timer = lvlIntv * (0.5 + Math.random() * 1.0);
             }
+        }
+
+        // Päivitä esteet
+        for (var j = 0; j < this.obstacles.length; j++) {
+            var o = this.obstacles[j];
+            o.x += o.dir * o.speed * dt;
+            o.y = this.getLaneY(o.lane);
+        }
+
+        // Poista näkymättömät
+        var visible = [];
+        for (var k = 0; k < this.obstacles.length; k++) {
+            var ob = this.obstacles[k];
+            if (ob.x > -ob.size && ob.x < this.w + ob.size) visible.push(ob);
         }
         this.obstacles = visible;
 
-        // Törmäystarkistus (vain estekaistoilla 1..NUM_LANES)
+        // Törmäys
         if (this.invincibleTimer <= 0 && this.playerLane >= 1 && this.playerLane <= NUM_LANES) {
-            var px = this.getLaneX(this.playerLane);
-            var py = this.playerY;
-            for (var k = 0; k < this.obstacles.length; k++) {
-                var o = this.obstacles[k];
-                if (o.lane !== this.playerLane) continue;
-                var dy = py - o.y;
-                var dist = Math.abs(dy);
-                var minDist = (this.playerSize + o.size) * 0.4;
-                if (dist < minDist) {
+            var px = this.w / 2;
+            var py = this.getLaneY(this.playerLane);
+            for (var m = 0; m < this.obstacles.length; m++) {
+                var obs = this.obstacles[m];
+                if (obs.lane !== this.playerLane) continue;
+                var dx = px - obs.x;
+                var dy = py - obs.y;
+                var dist = Math.sqrt(dx*dx + dy*dy);
+                if (dist < (this.playerSize + obs.size) * 0.4) {
                     this.loseLife();
                     break;
                 }
@@ -581,94 +435,44 @@
         }
     };
 
-    Game.prototype.spawnObstacle = function () {
+    Game.prototype.spawnInLane = function(lane, dir, speed) {
         var others = [];
         for (var i = 0; i < TEAMS.length; i++) {
             if (TEAMS[i].id !== this.selectedTeam.id) others.push(TEAMS[i]);
         }
         var team = others[Math.floor(Math.random() * others.length)];
-        var size = this.logoSize;
-
-        // Valitse satunnainen estekaista (1..NUM_LANES)
-        var lane = 1 + Math.floor(Math.random() * NUM_LANES);
-        var y = this.rinkTop - size;
-
-        var baseSpd = this.rinkHeight * 0.22;
-        var lvlBonus = (this.level - 1) * this.rinkHeight * 0.022;
-        var variation = (Math.random() - 0.5) * this.rinkHeight * 0.06;
-        var speed = baseSpd + lvlBonus + variation;
-
-        this.obstacles.push(new Obstacle(lane, y, team, speed, size));
+        var spd = speed * (0.8 + Math.random() * 0.4);
+        var x = (dir > 0) ? (this.rinkLeft - this.logoSize) : (this.rinkRight + this.logoSize);
+        this.obstacles.push(new Obstacle(lane, x, dir, team, spd, this.logoSize));
     };
 
-    // ---- Pelaajan siirto ----
-    Game.prototype.stepForward = function () {
-        if (this.stepCooldown > 0) return;
-        if (this.playerLane > NUM_LANES) return; // jo maalissa
-
+    Game.prototype.stepForward = function() {
+        if (this.stepCooldown > 0 || this.hitFlashTimer > 0.5) return;
+        if (this.playerLane > NUM_LANES) return;
         this.playerLane++;
-        this.stepCooldown = 0.15;
+        this.stepCooldown = 0.2;
         sfxStep();
-
-        // Tarkista maali
-        if (this.playerLane > NUM_LANES) {
-            this.completeLevel();
-        }
+        if (this.playerLane > NUM_LANES) this.completeLevel();
     };
 
-    Game.prototype.stepBack = function () {
-        if (this.stepCooldown > 0) return;
-        if (this.playerLane <= 0) return;
-
-        this.playerLane--;
-        this.stepCooldown = 0.15;
-        sfxBack();
-    };
-
-    Game.prototype.moveUp = function () {
-        if (this.stepCooldown > 0) return;
-        var step = this.rinkHeight * 0.12;
-        this.playerY = Math.max(this.rinkTop + this.playerSize / 2 + 5, this.playerY - step);
-        this.stepCooldown = 0.1;
-        sfxStep();
-    };
-
-    Game.prototype.moveDown = function () {
-        if (this.stepCooldown > 0) return;
-        var step = this.rinkHeight * 0.12;
-        this.playerY = Math.min(this.rinkBottom - this.playerSize / 2 - 5, this.playerY + step);
-        this.stepCooldown = 0.1;
-        sfxStep();
-    };
-
-    Game.prototype.completeLevel = function () {
+    Game.prototype.completeLevel = function() {
         this.state = STATE.LEVEL_COMPLETE;
         this.stateTimer = 2.0;
         this.score += this.level * 100;
-
-        var px = this.getLaneX(this.playerLane);
-        var colors = ['#FFD700', '#FF6B6B', '#4ECDC4', '#45B7D1', '#96CEB4'];
-        for (var i = 0; i < 35; i++) {
-            this.particles.push(new Particle(
-                px, this.playerY,
-                colors[Math.floor(Math.random() * colors.length)]
-            ));
-        }
+        var cx = this.w / 2, cy = this.getLaneY(this.playerLane);
+        var colors = ['#FFD700','#FF6B6B','#4ECDC4','#45B7D1','#96CEB4','#FFFFFF'];
+        for (var i = 0; i < 40; i++) this.particles.push(new Particle(cx, cy, colors[Math.floor(Math.random()*colors.length)]));
         sfxLevel();
     };
 
-    Game.prototype.loseLife = function () {
+    Game.prototype.loseLife = function() {
         this.lives--;
         this.invincibleTimer = 1.5;
-        this.shakeAmount = 12;
-        this.shakeDuration = 0.3;
-
-        var px = this.getLaneX(this.playerLane);
-        for (var i = 0; i < 18; i++) {
-            this.particles.push(new Particle(px, this.playerY, '#FF4444'));
-        }
+        this.hitFlashTimer = 1.2;
+        this.shakeAmt = 14; this.shakeDur = 0.35;
+        var cx = this.w / 2, cy = this.getLaneY(this.playerLane);
+        for (var i = 0; i < 20; i++) this.particles.push(new Particle(cx, cy, '#FF3333'));
         sfxHit();
-
         if (this.lives <= 0) {
             this.state = STATE.GAME_OVER;
             if (this.score > this.highScore) {
@@ -677,7 +481,6 @@
             }
             sfxGameOver();
         } else {
-            // Palaa aloituskaistalle
             this.playerLane = 0;
         }
     };
@@ -685,156 +488,232 @@
     // =============================================
     // PIIRTÄMINEN: PELAAMINEN
     // =============================================
-    Game.prototype.renderPlaying = function () {
+    Game.prototype.renderPlaying = function() {
+        var ctx = this.ctx;
+
+        // Tausta HUD:n ja controlsien ulkopuolella
+        ctx.fillStyle = '#0a1628';
+        ctx.fillRect(0, 0, this.w, this.h);
+
         this.drawRink();
         this.drawObstacles();
         this.drawPlayer();
         this.drawParticles();
+        this.drawHitFlash();
         this.drawHUD();
         this.drawControls();
     };
 
-    Game.prototype.drawRink = function () {
+    // ---- KAUKALO (oikeat merkinnät) ----
+    Game.prototype.drawRink = function() {
         var ctx = this.ctx;
-        var w = this.w;
-        var rt = this.rinkTop, rb = this.rinkBottom, rh = this.rinkHeight;
-        var rl = this.rinkLeft;
+        var rl = this.rinkLeft, rt = this.rinkTop, rw = this.rinkW, rh = this.rinkH;
+        var rr = this.rinkRight, rb = this.rinkBot;
+        var cr = Math.min(rw * 0.07, rh * 0.03);
 
-        // Jään taustaväri
-        var ice = ctx.createLinearGradient(0, rt, w, rt);
-        ice.addColorStop(0, '#D0E8F0');
-        ice.addColorStop(0.5, '#E8F4FD');
-        ice.addColorStop(1, '#D0E8F0');
+        // ---- Jää (rounded rect) ----
+        ctx.save();
+        ctx.beginPath();
+        this.buildRR(rl, rt, rw, rh, cr);
+        ctx.clip();
+
+        var ice = ctx.createLinearGradient(rl, rt, rr, rb);
+        ice.addColorStop(0, '#D8EEF8'); ice.addColorStop(0.3, '#E4F2FC');
+        ice.addColorStop(0.5, '#EDF7FF'); ice.addColorStop(0.7, '#E4F2FC');
+        ice.addColorStop(1, '#D8EEF8');
         ctx.fillStyle = ice;
-        ctx.fillRect(0, rt, w, rh);
+        ctx.fillRect(rl, rt, rw, rh);
 
-        // Aloituskaista (vasen)
-        var startX = rl;
-        ctx.fillStyle = START_COLOR;
-        ctx.fillRect(startX, rt, this.laneWidth, rh);
+        // ---- Kaistojen korostus ----
+        var total = NUM_LANES + 2;
+        var laneH = rh / total;
 
-        // Maalikaista (oikea)
-        var goalX = rl + (NUM_LANES + 1) * this.laneWidth;
-        ctx.fillStyle = SAFE_COLOR;
-        ctx.fillRect(goalX, rt, this.laneWidth, rh);
+        // Aloituskaista (alhaalla) ja maalikaista (ylhäällä)
+        // lane 0 = alhaalla
+        ctx.fillStyle = 'rgba(80,150,220,0.12)';
+        ctx.fillRect(rl, rb - laneH, rw, laneH);
+        // lane 7 = ylhäällä
+        ctx.fillStyle = 'rgba(80,200,120,0.15)';
+        ctx.fillRect(rl, rt, rw, laneH);
 
-        // Kaistajako (pystyviivat - katkoviiva)
-        ctx.strokeStyle = 'rgba(0,0,0,0.08)';
-        ctx.lineWidth = 1;
-        ctx.setLineDash([8, 8]);
-        for (var i = 1; i <= NUM_LANES + 1; i++) {
-            var lx = rl + i * this.laneWidth;
-            ctx.beginPath();
-            ctx.moveTo(lx, rt);
-            ctx.lineTo(lx, rb);
-            ctx.stroke();
-        }
-        ctx.setLineDash([]);
+        // ---- Maalit (punainen viiva + crease) ----
+        var goalTopY = rt + laneH;
+        var goalBotY = rb - laneH;
 
-        // Punainen keskiviiva (vaakasuora)
+        // Maaliviivat
+        ctx.strokeStyle = RED_LINE; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(rl, goalTopY); ctx.lineTo(rr, goalTopY); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(rl, goalBotY); ctx.lineTo(rr, goalBotY); ctx.stroke();
+
+        // Maalin crease (puoliympyrä)
+        var creaseR = Math.min(rw * 0.08, laneH * 0.5);
+        var cx = rl + rw / 2;
+        ctx.strokeStyle = RED_LINE; ctx.lineWidth = 2;
+        // Ylämaali
+        ctx.beginPath(); ctx.arc(cx, goalTopY, creaseR, 0, Math.PI); ctx.stroke();
+        // Alamaali
+        ctx.beginPath(); ctx.arc(cx, goalBotY, creaseR, Math.PI, Math.PI * 2); ctx.stroke();
+
+        // Maaliverkkoristi
+        ctx.strokeStyle = 'rgba(200,0,0,0.15)'; ctx.lineWidth = 1;
+        var gNetW = creaseR * 1.4, gNetH = creaseR * 0.7, gNetStep = 5;
+        // Ylämaali verkko
+        for (var gy = goalTopY - gNetH; gy < goalTopY; gy += gNetStep) { ctx.beginPath(); ctx.moveTo(cx-gNetW/2, gy); ctx.lineTo(cx+gNetW/2, gy); ctx.stroke(); }
+        for (var gx = cx - gNetW/2; gx <= cx + gNetW/2; gx += gNetStep) { ctx.beginPath(); ctx.moveTo(gx, goalTopY-gNetH); ctx.lineTo(gx, goalTopY); ctx.stroke(); }
+        // Alamaali verkko
+        for (var gy2 = goalBotY; gy2 < goalBotY + gNetH; gy2 += gNetStep) { ctx.beginPath(); ctx.moveTo(cx-gNetW/2, gy2); ctx.lineTo(cx+gNetW/2, gy2); ctx.stroke(); }
+        for (var gx2 = cx - gNetW/2; gx2 <= cx + gNetW/2; gx2 += gNetStep) { ctx.beginPath(); ctx.moveTo(gx2, goalBotY); ctx.lineTo(gx2, goalBotY+gNetH); ctx.stroke(); }
+
+        // ---- Siniset viivat ----
+        var blueTop = rt + laneH * 2.5;  // noin kaistojen 2 ja 3 välissä
+        var blueBot = rb - laneH * 2.5;
+        ctx.strokeStyle = BLUE_LINE; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.moveTo(rl, blueTop); ctx.lineTo(rr, blueTop); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(rl, blueBot); ctx.lineTo(rr, blueBot); ctx.stroke();
+
+        // ---- Punainen keskiviiva ----
         var centerY = (rt + rb) / 2;
-        ctx.strokeStyle = RED_LINE;
-        ctx.lineWidth = 2.5;
-        ctx.setLineDash([10, 6]);
-        ctx.beginPath();
-        ctx.moveTo(this.laneWidth, centerY);
-        ctx.lineTo(w - this.laneWidth, centerY);
-        ctx.stroke();
-        ctx.setLineDash([]);
+        ctx.strokeStyle = RED_LINE; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(rl, centerY); ctx.lineTo(rr, centerY); ctx.stroke();
 
-        // Siniset viivat (vaakasuora)
-        var bY1 = rt + rh * 0.33;
-        var bY2 = rt + rh * 0.67;
-        ctx.strokeStyle = BLUE_LINE;
-        ctx.lineWidth = 3;
-        ctx.beginPath(); ctx.moveTo(this.laneWidth, bY1); ctx.lineTo(w - this.laneWidth, bY1); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(this.laneWidth, bY2); ctx.lineTo(w - this.laneWidth, bY2); ctx.stroke();
+        // ---- Keskiympyrä ----
+        var circR = Math.min(rw * 0.12, rh * 0.06);
+        ctx.strokeStyle = BLUE_LINE; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(cx, centerY, circR, 0, Math.PI * 2); ctx.stroke();
+        // Keskipiste
+        ctx.fillStyle = BLUE_LINE;
+        ctx.beginPath(); ctx.arc(cx, centerY, 4, 0, Math.PI * 2); ctx.fill();
 
-        // Aloitusympyrä (keskellä)
-        ctx.strokeStyle = RED_LINE;
-        ctx.lineWidth = 1.5;
-        var cr = Math.min(this.laneWidth * 0.3, 20);
-        ctx.beginPath();
-        ctx.arc(w / 2, centerY, cr, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(w / 2, centerY, 3, 0, Math.PI * 2);
+        // ---- Aloitusympyrät (faceoff circles) ----
+        var foR = Math.min(rw * 0.1, rh * 0.05);
+        var foX1 = rl + rw * 0.28, foX2 = rl + rw * 0.72;
+        var foLocs = [
+            { x: foX1, y: (goalTopY + blueTop) / 2 },
+            { x: foX2, y: (goalTopY + blueTop) / 2 },
+            { x: foX1, y: (goalBotY + blueBot) / 2 },
+            { x: foX2, y: (goalBotY + blueBot) / 2 }
+        ];
+        ctx.strokeStyle = RED_LINE; ctx.lineWidth = 2;
+        for (var fi = 0; fi < foLocs.length; fi++) {
+            var foc = foLocs[fi];
+            ctx.beginPath(); ctx.arc(foc.x, foc.y, foR, 0, Math.PI * 2); ctx.stroke();
+            // Keskipiste
+            ctx.fillStyle = RED_LINE;
+            ctx.beginPath(); ctx.arc(foc.x, foc.y, 3, 0, Math.PI * 2); ctx.fill();
+            // Hash-merkit (L-muotoiset viivat)
+            var hh = foR * 0.45, hw = foR * 0.25;
+            ctx.lineWidth = 2;
+            // Vasen ylä
+            ctx.beginPath(); ctx.moveTo(foc.x - hw, foc.y - foR - 2); ctx.lineTo(foc.x - hw, foc.y - foR + hh); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(foc.x + hw, foc.y - foR - 2); ctx.lineTo(foc.x + hw, foc.y - foR + hh); ctx.stroke();
+            // Ala
+            ctx.beginPath(); ctx.moveTo(foc.x - hw, foc.y + foR + 2); ctx.lineTo(foc.x - hw, foc.y + foR - hh); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(foc.x + hw, foc.y + foR + 2); ctx.lineTo(foc.x + hw, foc.y + foR - hh); ctx.stroke();
+        }
+
+        // Neutraalit aloituspisteet (pieni piste ilman ympyrää)
+        var nDots = [
+            { x: foX1, y: centerY - rh*0.02 }, { x: foX2, y: centerY - rh*0.02 },
+            { x: foX1, y: centerY + rh*0.02 }, { x: foX2, y: centerY + rh*0.02 }
+        ];
         ctx.fillStyle = RED_LINE;
-        ctx.fill();
+        for (var ni = 0; ni < nDots.length; ni++) {
+            ctx.beginPath(); ctx.arc(nDots[ni].x, nDots[ni].y, 3, 0, Math.PI * 2); ctx.fill();
+        }
 
-        // Laidat
-        ctx.fillStyle = BOARD_COLOR;
-        ctx.fillRect(0, rt, w, 3);
-        ctx.fillRect(0, rb - 3, w, 3);
+        ctx.restore();
 
-        // Tekstit
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        var zoneFont = Math.max(10, this.laneWidth * 0.2);
+        // ---- Laidat (reunus) ----
+        ctx.strokeStyle = BOARD_BLUE; ctx.lineWidth = 5;
+        ctx.beginPath();
+        this.buildRR(rl, rt, rw, rh, cr);
+        ctx.stroke();
 
-        // Aloitus-teksti (pystysuora)
-        ctx.save();
-        ctx.translate(rl + this.laneWidth / 2, (rt + rb) / 2);
-        ctx.rotate(-Math.PI / 2);
+        // ---- Tekstit ----
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        var zf = Math.max(9, laneH * 0.24);
+
+        // ALOITUS (alhaalla)
         ctx.fillStyle = 'rgba(0,50,100,0.35)';
-        ctx.font = 'bold ' + zoneFont + 'px "Segoe UI", Arial, sans-serif';
-        ctx.fillText('ALOITUS', 0, 0);
-        ctx.restore();
+        ctx.font = 'bold ' + zf + 'px "Segoe UI",Arial,sans-serif';
+        ctx.fillText('ALOITUS', cx, rb - laneH / 2);
 
-        // Maali-teksti (pystysuora)
-        ctx.save();
-        ctx.translate(goalX + this.laneWidth / 2, (rt + rb) / 2);
-        ctx.rotate(-Math.PI / 2);
+        // MAALI (ylhäällä)
         ctx.fillStyle = 'rgba(0,100,0,0.45)';
-        ctx.font = 'bold ' + zoneFont + 'px "Segoe UI", Arial, sans-serif';
-        ctx.fillText('\u{1F3D2} MAALI!', 0, 0);
-        ctx.restore();
+        ctx.font = 'bold ' + zf + 'px "Segoe UI",Arial,sans-serif';
+        ctx.fillText('\u{1F3D2} MAALI!', cx, rt + laneH / 2);
     };
 
-    Game.prototype.drawObstacles = function () {
+    Game.prototype.drawObstacles = function() {
+        // Vain piirretään ne jotka ovat kaukalon sisällä
         for (var i = 0; i < this.obstacles.length; i++) {
             var o = this.obstacles[i];
-            this.drawTeamLogo(o.team, o.x, o.y, o.size, false);
+            if (o.x > this.rinkLeft - o.size && o.x < this.rinkRight + o.size) {
+                this.drawTeamLogo(o.team, o.x, o.y, o.size, false);
+            }
         }
     };
 
-    Game.prototype.drawPlayer = function () {
-        if (this.invincibleTimer > 0 && Math.floor(this.invincibleTimer * 8) % 2 === 0) {
-            return;
-        }
-        var px = this.getLaneX(this.playerLane);
-        this.drawTeamLogo(this.selectedTeam, px, this.playerY, this.playerSize, true);
+    Game.prototype.drawPlayer = function() {
+        if (this.invincibleTimer > 0 && Math.floor(this.invincibleTimer * 8) % 2 === 0) return;
+        var px = this.w / 2;
+        var py = this.getLaneY(this.playerLane);
+        this.drawTeamLogo(this.selectedTeam, px, py, this.playerSize, true);
     };
 
-    Game.prototype.drawParticles = function () {
-        for (var i = 0; i < this.particles.length; i++) {
-            this.particles[i].draw(this.ctx);
-        }
+    Game.prototype.drawParticles = function() {
+        for (var i = 0; i < this.particles.length; i++) this.particles[i].draw(this.ctx);
     };
 
-    Game.prototype.drawHUD = function () {
+    // ---- Törmäysefekti (punainen välähdys) ----
+    Game.prototype.drawHitFlash = function() {
+        if (this.hitFlashTimer <= 0) return;
         var ctx = this.ctx;
-        ctx.fillStyle = HUD_BG;
-        ctx.fillRect(0, 0, this.w, this.hudHeight);
+        var alpha = Math.min(0.6, this.hitFlashTimer * 0.6);
 
-        var py = this.hudHeight / 2;
-        var fs = Math.max(13, this.hudHeight * 0.4);
+        // Punainen gradient ylhäältä alas
+        var grad = ctx.createLinearGradient(0, this.rinkTop, 0, this.rinkBot);
+        grad.addColorStop(0, 'rgba(200,0,0,' + alpha + ')');
+        grad.addColorStop(0.3, 'rgba(150,0,0,' + (alpha * 0.7) + ')');
+        grad.addColorStop(1, 'rgba(80,0,0,' + (alpha * 0.3) + ')');
+        ctx.fillStyle = grad;
+        ctx.fillRect(this.rinkLeft, this.rinkTop, this.rinkW, this.rinkH);
 
-        // Elämät
-        ctx.font = fs + 'px Arial';
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'middle';
-        var hearts = '';
-        for (var i = 0; i < 3; i++) {
-            hearts += (i < this.lives) ? '\u2764\uFE0F ' : '\u{1F5A4} ';
+        // Teksti
+        if (this.hitFlashTimer > 0.4) {
+            var ta = Math.min(1, (this.hitFlashTimer - 0.4) * 2);
+            ctx.globalAlpha = ta;
+            ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            var fs = Math.max(28, this.w * 0.09);
+            ctx.font = 'bold ' + fs + 'px "Segoe UI",Arial,sans-serif';
+            ctx.fillStyle = '#FFFFFF';
+            var cy = (this.rinkTop + this.rinkBot) / 2;
+            ctx.fillText('T\u00D6RM\u00C4YS!', this.w / 2, cy);
+
+            // Elämät jäljellä
+            if (this.lives > 0) {
+                ctx.font = Math.max(16, fs * 0.5) + 'px "Segoe UI",Arial,sans-serif';
+                ctx.fillText('El\u00E4mi\u00E4 j\u00E4ljell\u00E4: ' + this.lives, this.w / 2, cy + fs * 1.2);
+            }
+            ctx.globalAlpha = 1;
         }
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fillText(hearts, 8, py);
+    };
+
+    Game.prototype.drawHUD = function() {
+        var ctx = this.ctx;
+        ctx.fillStyle = HUD_BG; ctx.fillRect(0, 0, this.w, this.hudH);
+        var py = this.hudH / 2, fs = Math.max(12, this.hudH * 0.42);
+
+        ctx.textBaseline = 'middle';
+        // Elämät
+        ctx.font = fs + 'px Arial'; ctx.textAlign = 'left';
+        var h = '';
+        for (var i = 0; i < 3; i++) h += (i < this.lives) ? '\u2764\uFE0F ' : '\u{1F5A4} ';
+        ctx.fillStyle = '#FFF'; ctx.fillText(h, 8, py);
 
         // Kenttä
-        ctx.fillStyle = '#FFFFFF';
-        ctx.font = 'bold ' + fs + 'px "Segoe UI", Arial, sans-serif';
-        ctx.textAlign = 'center';
+        ctx.font = 'bold ' + fs + 'px "Segoe UI",Arial,sans-serif';
+        ctx.fillStyle = '#FFF'; ctx.textAlign = 'center';
         ctx.fillText('KENTT\u00C4 ' + this.level, this.w / 2, py);
 
         // Pisteet
@@ -842,336 +721,223 @@
         ctx.fillText('' + this.score, this.w - 8, py);
     };
 
-    Game.prototype.drawControls = function () {
+    Game.prototype.drawControls = function() {
         var ctx = this.ctx;
-        var w = this.w;
-        var ctrlTop = this.rinkBottom;
-        var ctrlH = this.controlHeight;
+        var w = this.w, ctop = this.rinkBot, ch = this.ctrlH;
+        ctx.fillStyle = CTRL_BG; ctx.fillRect(0, ctop, w, ch);
 
-        // Tausta
-        ctx.fillStyle = CTRL_BG;
-        ctx.fillRect(0, ctrlTop, w, ctrlH);
+        // Iso SEURAAVA-nappi
+        var pad = 10;
+        var bw = w - pad * 2, bh = ch - pad * 2;
+        var bx = pad, by = ctop + pad;
+        this.nextBtn = { x: bx, y: by, w: bw, h: bh };
 
-        var pad = 8;
-        var btnH = Math.max(44, ctrlH * 0.38);
-        var smallBtnW = (w - pad * 5) / 4;
+        var canStep = this.playerLane <= NUM_LANES && this.stepCooldown <= 0 && this.hitFlashTimer < 0.5;
+        ctx.fillStyle = canStep ? '#1a8a2e' : 'rgba(26,138,46,0.3)';
+        this.rrFill(bx, by, bw, bh, 14);
 
-        // Rivi 1: TAKAISIN ja SEURAAVA
-        var row1Y = ctrlTop + pad;
-        var bigBtnW = (w - pad * 3) / 2;
+        // Reunus
+        if (canStep) {
+            ctx.strokeStyle = 'rgba(255,255,255,0.2)'; ctx.lineWidth = 2;
+            this.rrStroke(bx, by, bw, bh, 14);
+        }
 
-        // TAKAISIN
-        var backX = pad;
-        this.backBtn = { x: backX, y: row1Y, w: bigBtnW, h: btnH };
-        var canBack = this.playerLane > 0;
-        ctx.fillStyle = canBack ? '#884422' : 'rgba(136,68,34,0.3)';
-        this.roundRect(backX, row1Y, bigBtnW, btnH, 12);
-        ctx.fill();
-        ctx.fillStyle = canBack ? '#FFFFFF' : 'rgba(255,255,255,0.3)';
-        var bf = Math.max(14, btnH * 0.38);
-        ctx.font = 'bold ' + bf + 'px "Segoe UI", Arial, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('\u25C0 TAKAISIN', backX + bigBtnW / 2, row1Y + btnH / 2);
+        ctx.fillStyle = canStep ? '#FFF' : 'rgba(255,255,255,0.3)';
+        var bf = Math.max(16, bh * 0.4);
+        ctx.font = 'bold ' + bf + 'px "Segoe UI",Arial,sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('SEURAAVA \u25B6', w / 2, by + bh / 2);
 
-        // SEURAAVA
-        var nextX = pad * 2 + bigBtnW;
-        this.nextBtn = { x: nextX, y: row1Y, w: bigBtnW, h: btnH };
-        var canNext = this.playerLane <= NUM_LANES;
-        ctx.fillStyle = canNext ? '#228822' : 'rgba(34,136,34,0.3)';
-        this.roundRect(nextX, row1Y, bigBtnW, btnH, 12);
-        ctx.fill();
-        ctx.fillStyle = canNext ? '#FFFFFF' : 'rgba(255,255,255,0.3)';
-        ctx.fillText('SEURAAVA \u25B6', nextX + bigBtnW / 2, row1Y + btnH / 2);
-
-        // Rivi 2: YLÖS ja ALAS
-        var row2Y = row1Y + btnH + pad;
-        var smallH = Math.max(36, (ctrlH - btnH - pad * 3) * 0.9);
-
-        var upX = pad;
-        this.upBtn = { x: upX, y: row2Y, w: bigBtnW, h: smallH };
-        ctx.fillStyle = 'rgba(255,255,255,0.08)';
-        this.roundRect(upX, row2Y, bigBtnW, smallH, 10);
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(255,255,255,0.2)';
-        ctx.lineWidth = 1.5;
-        this.roundRect(upX, row2Y, bigBtnW, smallH, 10);
-        ctx.stroke();
-        ctx.fillStyle = 'rgba(255,255,255,0.75)';
-        var sf = Math.max(12, smallH * 0.36);
-        ctx.font = sf + 'px "Segoe UI", Arial, sans-serif';
-        ctx.fillText('\u25B2 YL\u00D6S', upX + bigBtnW / 2, row2Y + smallH / 2);
-
-        var downX = pad * 2 + bigBtnW;
-        this.downBtn = { x: downX, y: row2Y, w: bigBtnW, h: smallH };
-        ctx.fillStyle = 'rgba(255,255,255,0.08)';
-        this.roundRect(downX, row2Y, bigBtnW, smallH, 10);
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(255,255,255,0.2)';
-        ctx.lineWidth = 1.5;
-        this.roundRect(downX, row2Y, bigBtnW, smallH, 10);
-        ctx.stroke();
-        ctx.fillStyle = 'rgba(255,255,255,0.75)';
-        ctx.fillText('\u25BC ALAS', downX + bigBtnW / 2, row2Y + smallH / 2);
-
-        // Kaistaindikaattori
-        var indY = row2Y + smallH + 4;
-        var indH = ctrlTop + ctrlH - indY - 3;
-        if (indH > 6) {
-            var dotR = Math.min(indH / 2 - 1, 5);
-            var totalDots = NUM_LANES + 2;
-            var dotSpacing = (w - pad * 2) / totalDots;
-            for (var i = 0; i < totalDots; i++) {
-                var dx = pad + dotSpacing * i + dotSpacing / 2;
-                var dy = indY + indH / 2;
-                ctx.beginPath();
-                ctx.arc(dx, dy, dotR, 0, Math.PI * 2);
-                if (i === this.playerLane) {
-                    ctx.fillStyle = this.selectedTeam ? this.selectedTeam.primary : '#4488FF';
-                } else if (i === 0) {
-                    ctx.fillStyle = 'rgba(80,150,220,0.5)';
-                } else if (i === totalDots - 1) {
-                    ctx.fillStyle = 'rgba(80,200,120,0.5)';
-                } else {
-                    ctx.fillStyle = 'rgba(255,255,255,0.15)';
-                }
-                ctx.fill();
+        // Kaista-ilmaisin pallot (HUD:n ja kaukalon väliin ei mahu, laitetaan napin sisälle pieneksi)
+        var dotR = Math.min(4, bh * 0.06);
+        var totalDots = NUM_LANES + 2;
+        var dotW = dotR * 2.8 * totalDots;
+        var dotStartX = w / 2 - dotW / 2;
+        var dotY = by + bh - dotR * 3;
+        for (var d = 0; d < totalDots; d++) {
+            var dx = dotStartX + d * dotR * 2.8 + dotR;
+            ctx.beginPath(); ctx.arc(dx, dotY, dotR, 0, Math.PI * 2);
+            if (d === this.playerLane) {
+                ctx.fillStyle = this.selectedTeam ? this.selectedTeam.primary : '#FFF';
+            } else if (d === 0) {
+                ctx.fillStyle = 'rgba(80,150,220,0.5)';
+            } else if (d === totalDots - 1) {
+                ctx.fillStyle = 'rgba(80,200,120,0.5)';
+            } else {
+                ctx.fillStyle = 'rgba(255,255,255,0.18)';
             }
+            ctx.fill();
         }
     };
 
     // =============================================
     // KENTTÄ LÄPÄISTY
     // =============================================
-    Game.prototype.updateLevelComplete = function (dt) {
+    Game.prototype.updateLevelComplete = function(dt) {
         this.stateTimer -= dt;
         if (this.stateTimer <= 0) {
             this.level++;
             this.obstacles = [];
-            this.resetPlayer();
-            this.spawnTimer = 0.8;
+            this.playerLane = 0;
+            this.initLanes();
             this.state = STATE.PLAYING;
         }
     };
 
-    Game.prototype.renderLevelComplete = function () {
+    Game.prototype.renderLevelComplete = function() {
         this.renderPlaying();
-
         var ctx = this.ctx;
-        ctx.fillStyle = 'rgba(0,0,0,0.5)';
-        ctx.fillRect(0, 0, this.w, this.h);
-
-        var cy = (this.rinkTop + this.rinkBottom) / 2;
-
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-
+        ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(0, 0, this.w, this.h);
+        var cy = (this.rinkTop + this.rinkBot) / 2;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.fillStyle = '#FFD700';
         var big = Math.max(24, this.w * 0.08);
-        ctx.font = 'bold ' + big + 'px "Segoe UI", Arial, sans-serif';
-        ctx.fillText('KENTT\u00C4 ' + this.level, this.w / 2, cy - 25);
-        ctx.fillText('L\u00C4P\u00C4ISTY! \u2B50', this.w / 2, cy + big);
-
-        ctx.fillStyle = '#FFFFFF';
-        var sm = Math.max(16, this.w * 0.05);
-        ctx.font = sm + 'px "Segoe UI", Arial, sans-serif';
-        ctx.fillText('+' + (this.level * 100) + ' pistett\u00E4', this.w / 2, cy + big * 2.2);
-
+        ctx.font = 'bold ' + big + 'px "Segoe UI",Arial,sans-serif';
+        ctx.fillText('KENTT\u00C4 ' + this.level, this.w / 2, cy - big * 0.6);
+        ctx.fillText('L\u00C4P\u00C4ISTY! \u2B50', this.w / 2, cy + big * 0.6);
+        ctx.fillStyle = '#FFF';
+        ctx.font = Math.max(16, this.w * 0.05) + 'px "Segoe UI",Arial,sans-serif';
+        ctx.fillText('+' + (this.level * 100) + ' pistett\u00E4', this.w / 2, cy + big * 2);
         this.drawParticles();
     };
 
     // =============================================
     // PELI OHI
     // =============================================
-    Game.prototype.renderGameOver = function () {
-        var ctx = this.ctx;
-        var w = this.w, h = this.h;
+    Game.prototype.renderGameOver = function() {
+        var ctx = this.ctx, w = this.w, h = this.h;
+        var bg = ctx.createLinearGradient(0,0,0,h);
+        bg.addColorStop(0,'#1a0505'); bg.addColorStop(0.3,'#3a1010'); bg.addColorStop(0.7,'#2a0808'); bg.addColorStop(1,'#1a0505');
+        ctx.fillStyle = bg; ctx.fillRect(0,0,w,h);
 
-        var bg = ctx.createLinearGradient(0, 0, 0, h);
-        bg.addColorStop(0, '#1a0a0a');
-        bg.addColorStop(0.5, '#2a1520');
-        bg.addColorStop(1, '#1a0a0a');
-        ctx.fillStyle = bg;
-        ctx.fillRect(0, 0, w, h);
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        var ts = Math.max(26, w*0.09);
+        ctx.fillStyle = '#FF4444'; ctx.font = 'bold '+ts+'px "Segoe UI",Arial,sans-serif';
+        ctx.fillText('PELI OHI!', w/2, h*0.12);
 
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
+        if (this.selectedTeam) this.drawTeamLogo(this.selectedTeam, w/2, h*0.27, 55, true);
 
-        var titleS = Math.max(28, w * 0.09);
-        ctx.fillStyle = '#FF4444';
-        ctx.font = 'bold ' + titleS + 'px "Segoe UI", Arial, sans-serif';
-        ctx.fillText('PELI OHI!', w / 2, h * 0.13);
+        var ss = Math.max(16, w*0.048);
+        ctx.font = ss+'px "Segoe UI",Arial,sans-serif'; ctx.fillStyle='#FFF';
+        ctx.fillText('Pisteet: '+this.score, w/2, h*0.42);
+        ctx.fillText('Kentt\u00E4: '+this.level, w/2, h*0.49);
+        ctx.fillStyle = '#FFD700'; ctx.font = 'bold '+ss+'px "Segoe UI",Arial,sans-serif';
+        ctx.fillText('\u{1F3C6} Enn\u00E4tys: '+this.highScore, w/2, h*0.59);
 
-        if (this.selectedTeam) {
-            this.drawTeamLogo(this.selectedTeam, w / 2, h * 0.28, 60, true);
-        }
+        var bw = w*0.6, bh = Math.max(42, h*0.06);
+        var ry = h*0.71;
+        this.goRestartBtn = { x:(w-bw)/2, y:ry, w:bw, h:bh };
+        ctx.fillStyle = '#228822'; this.rrFill((w-bw)/2, ry, bw, bh, bh/2);
+        ctx.fillStyle = '#FFF'; ctx.font = 'bold '+Math.max(14,bh*0.42)+'px "Segoe UI",Arial,sans-serif';
+        ctx.fillText('PELAA UUDESTAAN', w/2, ry+bh/2);
 
-        var statS = Math.max(17, w * 0.05);
-        ctx.font = statS + 'px "Segoe UI", Arial, sans-serif';
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fillText('Pisteet: ' + this.score, w / 2, h * 0.43);
-        ctx.fillText('Kentt\u00E4: ' + this.level, w / 2, h * 0.50);
-
-        ctx.fillStyle = '#FFD700';
-        ctx.font = 'bold ' + statS + 'px "Segoe UI", Arial, sans-serif';
-        ctx.fillText('\u{1F3C6} Enn\u00E4tys: ' + this.highScore, w / 2, h * 0.60);
-
-        var btnW = w * 0.6;
-        var btnH = Math.max(44, h * 0.065);
-
-        var ry = h * 0.72;
-        this.gameOverRestartBtn = { x: (w - btnW) / 2, y: ry, w: btnW, h: btnH };
-        ctx.fillStyle = '#228822';
-        this.roundRect((w - btnW) / 2, ry, btnW, btnH, btnH / 2);
-        ctx.fill();
-        ctx.fillStyle = '#FFFFFF';
-        var bf = Math.max(15, btnH * 0.44);
-        ctx.font = 'bold ' + bf + 'px "Segoe UI", Arial, sans-serif';
-        ctx.fillText('PELAA UUDESTAAN', w / 2, ry + btnH / 2);
-
-        var my = h * 0.83;
-        this.gameOverMenuBtn = { x: (w - btnW) / 2, y: my, w: btnW, h: btnH };
-        ctx.fillStyle = '#2266AA';
-        this.roundRect((w - btnW) / 2, my, btnW, btnH, btnH / 2);
-        ctx.fill();
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fillText('VALIKKO', w / 2, my + btnH / 2);
-
+        var my = h*0.82;
+        this.goMenuBtn = { x:(w-bw)/2, y:my, w:bw, h:bh };
+        ctx.fillStyle = '#2266AA'; this.rrFill((w-bw)/2, my, bw, bh, bh/2);
+        ctx.fillStyle = '#FFF'; ctx.fillText('VALIKKO', w/2, my+bh/2);
         this.drawParticles();
     };
 
-    Game.prototype.handleGameOverInput = function (x, y) {
-        var rb = this.gameOverRestartBtn;
-        if (rb && x >= rb.x && x <= rb.x + rb.w && y >= rb.y && y <= rb.y + rb.h) {
-            this.startGame();
-            return;
-        }
-        var mb = this.gameOverMenuBtn;
-        if (mb && x >= mb.x && x <= mb.x + mb.w && y >= mb.y && y <= mb.y + mb.h) {
-            this.state = STATE.MENU;
-            sfxSelect();
-        }
+    Game.prototype.handleGOInput = function(x, y) {
+        if (this.hit(this.goRestartBtn, x, y)) { this.startGame(); return; }
+        if (this.hit(this.goMenuBtn, x, y)) { this.state = STATE.MENU; sfxSelect(); }
     };
 
     // =============================================
-    // PIIRTOAPURIT
+    // LOGO-PIIRTO (eri muodot per joukkue)
     // =============================================
-    Game.prototype.drawTeamLogo = function (team, x, y, size, glow) {
+    Game.prototype.drawTeamLogo = function(team, x, y, size, glow) {
         var ctx = this.ctx;
         var r = size / 2;
+        var shape = team.logo || 'circle';
 
-        if (glow) {
-            ctx.shadowColor = team.primary;
-            ctx.shadowBlur = 12;
-        }
+        if (glow) { ctx.shadowColor = team.primary; ctx.shadowBlur = 14; }
 
-        ctx.beginPath();
-        ctx.arc(x, y, r, 0, Math.PI * 2);
+        // Ulkoreuna (muodon mukaan)
         ctx.fillStyle = team.secondary;
+        this.drawShape(ctx, shape, x, y, r);
         ctx.fill();
 
-        ctx.beginPath();
-        ctx.arc(x, y, r * 0.82, 0, Math.PI * 2);
+        // Sisäpinta
         ctx.fillStyle = team.primary;
+        this.drawShape(ctx, shape, x, y, r * 0.82);
         ctx.fill();
 
-        ctx.beginPath();
-        ctx.arc(x, y, r, 0, Math.PI * 2);
-        ctx.strokeStyle = 'rgba(255,255,255,0.3)';
-        ctx.lineWidth = 1.5;
+        // Reunaviiva
+        ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 1.5;
+        this.drawShape(ctx, shape, x, y, r);
         ctx.stroke();
 
-        ctx.shadowBlur = 0;
-        ctx.shadowColor = 'transparent';
+        // Sisäkehä (lisädetaljia)
+        ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.lineWidth = 1;
+        this.drawShape(ctx, shape, x, y, r * 0.7);
+        ctx.stroke();
 
+        ctx.shadowBlur = 0; ctx.shadowColor = 'transparent';
+
+        // Lyhenne
         ctx.fillStyle = team.text;
-        var fs = r * 0.7;
-        ctx.font = 'bold ' + fs + 'px "Segoe UI", Arial, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
+        var fs = r * 0.65;
+        ctx.font = 'bold ' + fs + 'px "Segoe UI",Arial,sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.fillText(team.abbr, x, y + 1);
     };
 
-    Game.prototype.roundRect = function (x, y, w, h, r) {
-        var ctx = this.ctx;
+    Game.prototype.drawShape = function(ctx, shape, x, y, r) {
         ctx.beginPath();
-        ctx.moveTo(x + r, y);
-        ctx.lineTo(x + w - r, y);
-        ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-        ctx.lineTo(x + w, y + h - r);
-        ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-        ctx.lineTo(x + r, y + h);
-        ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-        ctx.lineTo(x, y + r);
-        ctx.quadraticCurveTo(x, y, x + r, y);
+        if (shape === 'shield') {
+            // Kilpimäinen muoto
+            ctx.moveTo(x, y - r);
+            ctx.quadraticCurveTo(x + r, y - r, x + r, y - r * 0.3);
+            ctx.lineTo(x + r * 0.8, y + r * 0.5);
+            ctx.quadraticCurveTo(x, y + r * 1.1, x, y + r * 1.1);
+            ctx.quadraticCurveTo(x, y + r * 1.1, x - r * 0.8, y + r * 0.5);
+            ctx.lineTo(x - r, y - r * 0.3);
+            ctx.quadraticCurveTo(x - r, y - r, x, y - r);
+        } else if (shape === 'diamond') {
+            // Timanttimuoto
+            ctx.moveTo(x, y - r);
+            ctx.lineTo(x + r * 0.85, y);
+            ctx.lineTo(x, y + r);
+            ctx.lineTo(x - r * 0.85, y);
+        } else if (shape === 'spade') {
+            // Patamuoto
+            ctx.moveTo(x, y - r);
+            ctx.bezierCurveTo(x + r * 1.3, y - r * 0.6, x + r * 1.1, y + r * 0.5, x, y + r * 0.3);
+            ctx.bezierCurveTo(x - r * 1.1, y + r * 0.5, x - r * 1.3, y - r * 0.6, x, y - r);
+            // Varsi
+            ctx.moveTo(x - r * 0.2, y + r * 0.3);
+            ctx.lineTo(x, y + r);
+            ctx.lineTo(x + r * 0.2, y + r * 0.3);
+        } else {
+            // Ympyrä (oletus)
+            ctx.arc(x, y, r, 0, Math.PI * 2);
+        }
         ctx.closePath();
     };
 
     // =============================================
-    // SYÖTTEET
+    // APURIT
     // =============================================
-    Game.prototype.getClickPos = function (e) {
-        var rect = this.canvas.getBoundingClientRect();
-        if (e.changedTouches) {
-            return { x: e.changedTouches[0].clientX - rect.left, y: e.changedTouches[0].clientY - rect.top };
-        }
-        return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    Game.prototype.buildRR = function(x, y, w, h, r) {
+        var ctx = this.ctx;
+        ctx.moveTo(x+r,y); ctx.lineTo(x+w-r,y);
+        ctx.quadraticCurveTo(x+w,y, x+w,y+r); ctx.lineTo(x+w,y+h-r);
+        ctx.quadraticCurveTo(x+w,y+h, x+w-r,y+h); ctx.lineTo(x+r,y+h);
+        ctx.quadraticCurveTo(x,y+h, x,y+h-r); ctx.lineTo(x,y+r);
+        ctx.quadraticCurveTo(x,y, x+r,y);
+        ctx.closePath();
     };
 
-    Game.prototype.hitBtn = function (btn, x, y) {
-        return btn && x >= btn.x && x <= btn.x + btn.w && y >= btn.y && y <= btn.y + btn.h;
+    Game.prototype.rrFill = function(x, y, w, h, r) {
+        this.ctx.beginPath(); this.buildRR(x,y,w,h,r); this.ctx.fill();
     };
 
-    Game.prototype.handlePlayingInput = function (x, y) {
-        if (this.hitBtn(this.nextBtn, x, y)) { this.stepForward(); return; }
-        if (this.hitBtn(this.backBtn, x, y)) { this.stepBack(); return; }
-        if (this.hitBtn(this.upBtn, x, y)) { this.moveUp(); return; }
-        if (this.hitBtn(this.downBtn, x, y)) { this.moveDown(); return; }
-    };
-
-    Game.prototype.handleInput = function (x, y) {
-        switch (this.state) {
-            case STATE.MENU: this.handleMenuInput(x, y); break;
-            case STATE.SELECT: this.handleSelectInput(x, y); break;
-            case STATE.PLAYING: this.handlePlayingInput(x, y); break;
-            case STATE.LEVEL_COMPLETE: this.stateTimer = 0; break;
-            case STATE.GAME_OVER: this.handleGameOverInput(x, y); break;
-        }
-    };
-
-    Game.prototype.onTouch = function (e) {
-        e.preventDefault();
-        var pos = this.getClickPos(e);
-        this.handleInput(pos.x, pos.y);
-    };
-
-    Game.prototype.onMouse = function (e) {
-        var pos = this.getClickPos(e);
-        this.handleInput(pos.x, pos.y);
-    };
-
-    Game.prototype.onKey = function (e) {
-        if (this.state === STATE.PLAYING) {
-            if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
-                this.stepForward();
-                e.preventDefault();
-            } else if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
-                this.stepBack();
-                e.preventDefault();
-            } else if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
-                this.moveUp();
-                e.preventDefault();
-            } else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') {
-                this.moveDown();
-                e.preventDefault();
-            }
-        } else if (e.key === 'Enter' || e.key === ' ') {
-            this.handleInput(this.w / 2, this.h * 0.65);
-            e.preventDefault();
-        }
+    Game.prototype.rrStroke = function(x, y, w, h, r) {
+        this.ctx.beginPath(); this.buildRR(x,y,w,h,r); this.ctx.stroke();
     };
 
     // ---- Käynnistys ----
-    window.addEventListener('load', function () { new Game(); });
+    window.addEventListener('load', function() { new Game(); });
 
 })();

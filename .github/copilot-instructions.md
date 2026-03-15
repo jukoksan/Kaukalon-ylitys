@@ -34,30 +34,33 @@ Tämä on **"Kaukalon Ylitys"** – selainpohjainen HTML5 Canvas -jääkiekkopel
 | `LEVEL_COMPLETE` | Kenttä läpäisty – partikkeliefekti, 2s viive |
 | `GAME_OVER` | Peli ohi – pisteet, ennätys, uudestaan/valikko-napit |
 
-### Pelin ydinmekaniikka (kaistapohjainen)
-- **Kaistajärjestelmä**: aloituskaista (vasen) + 6 estekaistaa + maalikaista (oikea)
-- **Pelaaja etenee** vasemmalta oikealle painamalla SEURAAVA-nappia (yksi kaista kerrallaan)
-- **TAKAISIN-nappi** – peruuta edelliselle kaistalle
-- **YLÖS/ALAS-napit** – väistä pystysuunnassa kaistan sisällä
-- **Esteet** ovat muiden joukkueiden logoja, tulevat ylhäältä alas omissa kaistoissaan
+### Pelin ydinmekaniikka (Frogger-tyylinen)
+- **Pystykaukalo**: oikean jääkiekkokaukalon grafiikka portrait-tilassa (pyöristetyt kulmat, maaliviivat, crease, siniset viivat, keskiviiva, aloitusympyrät)
+- **Kaistajärjestelmä**: aloituskaista (alhaalla, lane 0) + 6 estekaistaa (lane 1–6) + maalikaista (ylhäällä, lane 7)
+- **Pelaaja etenee** alhaalta ylös painamalla SEURAAVA-nappia (yksi kaista kerrallaan)
+- **Vain SEURAAVA-nappi** – ajoituspohjainen pelattavuus (ei TAKAISIN/YLÖS/ALAS)
+- **Esteet** ovat muiden joukkueiden logoja, liikkuvat **vaakasuunnassa** kaistoissaan (vuorotellen vasemmalle/oikealle)
+- **Per-kaista spawn-järjestelmä**: jokaisella kaistalla oma ajastin ja suunta
 - Pelaajan **valitsema joukkue ei esiinny esteenä**
-- **Kenttä läpäisty** kun pelaaja saavuttaa oikean reunan maalikaistan
+- **Kenttä läpäisty** kun pelaaja saavuttaa yläosan maalikaistan (lane 7)
 - Jokainen kenttä: esteet nopeampia + tiheämpi ilmestymistahti
 - **3 elämää**, törmäyksen jälkeen 1.5s **suoja-aika** (vilkkuefekti)
+- **Törmäysefekti**: punainen välähdys kaukalon päällä, "TÖRMÄYS!"-teksti, ruudun tärinä
 - **Pistelasku**: kenttä × 100 pistettä
 
 ### Canvas-piirtojärjestys (PLAYING-tilassa)
-1. `drawRink()` – jää, kaistat, viivat, laidat, vyöhyketekstit
-2. `drawObstacles()` – vastustajien logot kaistoissa
-3. `drawPlayer()` – pelaajan logo (vilkkuu suoja-aikana)
+1. `drawRink()` – oikea jääkiekkokaukalo (pyöristetyt kulmat, maaliviivat, crease, verkko, siniset/punaiset viivat, aloitusympyrät)
+2. `drawObstacles()` – vastustajien logot kaistoissa (vaakasuora liike)
+3. `drawPlayer()` – pelaajan logo ruudun keskellä (vilkkuu suoja-aikana)
 4. `drawParticles()` – partikkeliefektit
-5. `drawHUD()` – yläpalkki (elämät, kenttä, pisteet)
-6. `drawControls()` – alapainikkeet (SEURAAVA, TAKAISIN, YLÖS, ALAS + kaistaindikaattori)
+5. `drawHitFlash()` – punainen törmäysvälähdys
+6. `drawHUD()` – yläpalkki (elämät, kenttä, pisteet)
+7. `drawControls()` – iso SEURAAVA-nappi + kaistaindikaattori
 
 ### Layout (portrait-optimoitu)
-- **HUD** (yläpalkki): ~5.5% ruudun korkeudesta
-- **Kaukalo** (pelialue): HUD:n ja ohjaimien välissä, pelaaja etenee vasemmalta oikealle
-- **Ohjaimet** (alapalkki): ~18% ruudun korkeudesta, SEURAAVA/TAKAISIN + YLÖS/ALAS
+- **HUD** (yläpalkki): ~5.2% ruudun korkeudesta
+- **Kaukalo** (pelialue): HUD:n ja ohjaimien välissä, pelaaja etenee alhaalta ylös
+- **Ohjaimet** (alapalkki): ~10% ruudun korkeudesta, yksi iso SEURAAVA-nappi
 
 ## Koodauskonventiot
 
@@ -71,11 +74,12 @@ Tämä on **"Kaukalon Ylitys"** – selainpohjainen HTML5 Canvas -jääkiekkopel
 
 ### Joukkuetiedot (teams.js)
 ```javascript
-{ id: 'tunniste', name: 'Nimi', abbr: 'LYH', city: 'Kaupunki', primary: '#hex', secondary: '#hex', text: '#hex' }
+{ id: 'tunniste', name: 'Nimi', abbr: 'LYH', city: 'Kaupunki', primary: '#hex', secondary: '#hex', text: '#hex', logo: 'shape' }
 ```
 - `primary` = logon pääväri (ympyrän sisäväri)
 - `secondary` = logon reunaväri (ulkokehä)
 - `text` = lyhenteen tekstiväri
+- `logo` = muoto: `'circle'`, `'shield'`, `'diamond'` tai `'spade'`
 
 ### Uuden joukkueen lisääminen
 1. Lisää uusi rivi `TEAMS`-taulukkoon `js/teams.js`-tiedostossa
