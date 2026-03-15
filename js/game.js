@@ -9,8 +9,8 @@
     'use strict';
 
     var STATE = { MENU: 0, SELECT: 1, PLAYING: 2, LEVEL_COMPLETE: 3, GAME_OVER: 4 };
-    var NUM_OBSTACLE_LANES = 8;
-    var TOTAL_STEPS = NUM_OBSTACLE_LANES + 2; // 0=aloitus, 1-8=esteet, 9=maali
+    var NUM_OBSTACLE_LANES = 16;
+    var TOTAL_STEPS = NUM_OBSTACLE_LANES + 2; // 0=aloitus, 1-16=esteet, 17=maali
 
     // ---- Joukkueet ----
     var TEAMS = [
@@ -99,6 +99,7 @@
         this.state = STATE.MENU;
         this.selectedTeam = null;
         this.selectedTeamIndex = -1;
+        this.difficulty = 'normal'; // 'easy' tai 'normal'
 
         // Pelaaja
         this.playerStep = 0;
@@ -136,7 +137,10 @@
 
         // Napit
         this.nextBtn = null;
+        this.backBtn = null;
         this.menuPlayBtn = null;
+        this.menuEasyBtn = null;
+        this.menuNormalBtn = null;
         this.selectPlayBtn = null;
         this.goRestartBtn = null;
         this.goMenuBtn = null;
@@ -190,7 +194,7 @@
         this.playH = this.h - this.hudH - this.ctrlH;
 
         // Maailman mitat
-        this.stepWidth = this.w * 0.35;
+        this.stepWidth = this.w * 0.12;
         this.rinkWorldW = this.stepWidth * TOTAL_STEPS;
 
         this.logoSize = Math.max(22, Math.min(this.stepWidth * 0.32, this.playH * 0.08));
@@ -228,6 +232,7 @@
             case STATE.SELECT: this.handleSelectInput(p.x, p.y); break;
             case STATE.PLAYING:
                 if (this.hit(this.nextBtn, p.x, p.y)) this.stepForward();
+                else if (this.difficulty === 'easy' && this.hit(this.backBtn, p.x, p.y)) this.stepBack();
                 break;
             case STATE.LEVEL_COMPLETE: this.stateTimer = 0; break;
             case STATE.GAME_OVER: this.handleGOInput(p.x, p.y); break;
@@ -238,6 +243,9 @@
         if (this.state === STATE.PLAYING) {
             if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'd') {
                 this.stepForward();
+                e.preventDefault();
+            } else if (this.difficulty === 'easy' && (e.key === 'ArrowLeft' || e.key === 'a')) {
+                this.stepBack();
                 e.preventDefault();
             }
         } else if (e.key === 'Enter' || e.key === ' ') {
@@ -310,11 +318,51 @@
         var ts = Math.max(24, w * 0.08);
         ctx.font = 'bold ' + ts + 'px "Segoe UI",Arial,sans-serif';
         ctx.fillStyle = '#FFF';
-        ctx.fillText('KAUKALON YLITYS', w/2, h*0.20);
+        ctx.fillText('KAUKALON YLITYS', w/2, h*0.15);
 
+        // Vaikeusaste-valinta
+        var dfs = Math.max(13, w * 0.035);
+        ctx.font = dfs + 'px "Segoe UI",Arial,sans-serif';
+        ctx.fillStyle = 'rgba(255,255,255,0.5)';
+        ctx.fillText('VAIKEUSASTE', w/2, h*0.30);
+
+        var dbw = w * 0.35, dbh = Math.max(40, h * 0.055);
+        var gap = w * 0.03;
+        var ebx = w/2 - dbw - gap/2, eby = h * 0.34;
+        var nbx = w/2 + gap/2, nby = h * 0.34;
+        this.menuEasyBtn = { x: ebx, y: eby, w: dbw, h: dbh };
+        this.menuNormalBtn = { x: nbx, y: nby, w: dbw, h: dbh };
+
+        var isEasy = this.difficulty === 'easy';
+        // Helppo-nappi
+        ctx.fillStyle = isEasy ? '#228822' : 'rgba(255,255,255,0.08)';
+        this.rrFill(ebx, eby, dbw, dbh, dbh/2);
+        if (isEasy) { ctx.strokeStyle = '#44DD44'; ctx.lineWidth = 2; this.rrStroke(ebx, eby, dbw, dbh, dbh/2); }
+        ctx.fillStyle = isEasy ? '#FFF' : 'rgba(255,255,255,0.5)';
+        ctx.font = 'bold ' + Math.max(13, dbh*0.4) + 'px "Segoe UI",Arial,sans-serif';
+        ctx.fillText('HELPPO', ebx + dbw/2, eby + dbh/2);
+
+        // Normaali-nappi
+        ctx.fillStyle = !isEasy ? '#2266AA' : 'rgba(255,255,255,0.08)';
+        this.rrFill(nbx, nby, dbw, dbh, dbh/2);
+        if (!isEasy) { ctx.strokeStyle = '#4488FF'; ctx.lineWidth = 2; this.rrStroke(nbx, nby, dbw, dbh, dbh/2); }
+        ctx.fillStyle = !isEasy ? '#FFF' : 'rgba(255,255,255,0.5)';
+        ctx.font = 'bold ' + Math.max(13, dbh*0.4) + 'px "Segoe UI",Arial,sans-serif';
+        ctx.fillText('NORMAALI', nbx + dbw/2, nby + dbh/2);
+
+        // Kuvaus
+        var descFs = Math.max(10, w * 0.025);
+        ctx.font = descFs + 'px "Segoe UI",Arial,sans-serif';
+        ctx.fillStyle = 'rgba(255,255,255,0.35)';
+        if (isEasy) {
+            ctx.fillText('Voit liikkua eteen ja taakse', w/2, h*0.44);
+        } else {
+            ctx.fillText('Vain eteenp\u00E4in \u2013 ei per\u00E4\u00E4ntymist\u00E4!', w/2, h*0.44);
+        }
+
+        // PELAA-nappi
         var pulse = 1 + Math.sin(this.menuPulse*2)*0.06;
-
-        var bw = w*0.55, bh = Math.max(48, h*0.065), bx = (w-bw)/2, by = h*0.50;
+        var bw = w*0.55, bh = Math.max(48, h*0.065), bx = (w-bw)/2, by = h*0.53;
         this.menuPlayBtn = { x: bx, y: by, w: bw, h: bh };
         var gl = 0.5+Math.sin(this.menuPulse*3)*0.4;
         ctx.shadowColor = 'rgba(68,136,204,'+gl+')'; ctx.shadowBlur = 18;
@@ -333,6 +381,8 @@
     };
 
     Game.prototype.handleMenuInput = function(x, y) {
+        if (this.hit(this.menuEasyBtn, x, y)) { this.difficulty = 'easy'; sfxSelect(); return; }
+        if (this.hit(this.menuNormalBtn, x, y)) { this.difficulty = 'normal'; sfxSelect(); return; }
         if (this.hit(this.menuPlayBtn, x, y)) { this.state = STATE.SELECT; sfxSelect(); }
     };
 
@@ -431,10 +481,10 @@
         if (this.invincibleTimer > 0) this.invincibleTimer -= dt;
 
         // Esteiden nopeus ja tiheys kasvaen kentittäin
-        var baseSpeed = this.playH * 0.28;
-        var lvlSpeed = baseSpeed + (this.level - 1) * this.playH * 0.03;
-        var baseIntv = 2.2;
-        var lvlIntv = Math.max(0.5, baseIntv - (this.level - 1) * 0.15);
+        var baseSpeed = this.playH * 0.10;
+        var lvlSpeed = baseSpeed + (this.level - 1) * this.playH * 0.025;
+        var baseIntv = 4.0;
+        var lvlIntv = Math.max(0.6, baseIntv - (this.level - 1) * 0.2);
 
         for (var i = 0; i < this.stepConfigs.length; i++) {
             var sc = this.stepConfigs[i];
@@ -501,16 +551,28 @@
         if (this.playerStep >= TOTAL_STEPS - 1) this.completeLevel();
     };
 
+    Game.prototype.stepBack = function() {
+        if (this.stepCooldown > 0 || this.hitFlashTimer > 0.5) return;
+        if (this.playerStep <= 0) return;
+        this.playerStep--;
+        this.stepCooldown = 0.2;
+
+        this.targetCameraX = Math.max(0, Math.min(
+            this.getStepX(this.playerStep) - this.w * 0.3,
+            this.rinkWorldW - this.w
+        ));
+
+        sfxStep();
+    };
+
     Game.prototype.completeLevel = function() {
         this.state = STATE.LEVEL_COMPLETE;
-        this.stateTimer = 2.0;
+        this.stateTimer = 3.0;
+        this.levelCompletePhase = 'scroll'; // 'scroll' -> 'show'
         this.score += this.level * 100;
 
-        // Partikkelit pelaajan kohdalle (maailmakoordinaatit)
-        var px = this.getStepX(this.playerStep);
-        var py = this.playH / 2;
-        var colors = ['#FFD700','#FF6B6B','#4ECDC4','#45B7D1','#96CEB4','#FFFFFF'];
-        for (var i = 0; i < 40; i++) this.particles.push(new Particle(px, py, colors[Math.floor(Math.random()*colors.length)]));
+        // Scrollaa kamera kaukalon oikeaan reunaan
+        this.targetCameraX = Math.max(0, this.rinkWorldW - this.w);
         sfxLevel();
     };
 
@@ -786,26 +848,49 @@
         var w = this.w, ctop = this.h - this.ctrlH, ch = this.ctrlH;
         ctx.fillStyle = CTRL_BG; ctx.fillRect(0, ctop, w, ch);
 
-        // Iso SEURAAVA-nappi
         var pad = 10;
-        var bw = w - pad * 2, bh = ch - pad * 2;
-        var bx = pad, by = ctop + pad;
-        this.nextBtn = { x: bx, y: by, w: bw, h: bh };
-
+        var by = ctop + pad, bh = ch - pad * 2;
         var canStep = this.playerStep < TOTAL_STEPS - 1 && this.stepCooldown <= 0 && this.hitFlashTimer < 0.5;
-        ctx.fillStyle = canStep ? '#1a8a2e' : 'rgba(26,138,46,0.3)';
-        this.rrFill(bx, by, bw, bh, 14);
-
-        if (canStep) {
-            ctx.strokeStyle = 'rgba(255,255,255,0.2)'; ctx.lineWidth = 2;
-            this.rrStroke(bx, by, bw, bh, 14);
-        }
-
-        ctx.fillStyle = canStep ? '#FFF' : 'rgba(255,255,255,0.3)';
+        var canBack = this.playerStep > 0 && this.stepCooldown <= 0 && this.hitFlashTimer < 0.5;
         var bf = Math.max(16, bh * 0.4);
-        ctx.font = 'bold ' + bf + 'px "Segoe UI",Arial,sans-serif';
-        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText('SEURAAVA \u25B6', w / 2, by + bh / 2);
+
+        if (this.difficulty === 'easy') {
+            // Kaksi nappia: TAKAISIN (30%) | SEURAAVA (70%)
+            var backW = (w - pad * 3) * 0.30;
+            var nextW = (w - pad * 3) * 0.70;
+            var backX = pad, nextX = pad * 2 + backW;
+
+            // TAKAISIN
+            this.backBtn = { x: backX, y: by, w: backW, h: bh };
+            ctx.fillStyle = canBack ? '#8a4a1a' : 'rgba(138,74,26,0.3)';
+            this.rrFill(backX, by, backW, bh, 14);
+            if (canBack) { ctx.strokeStyle = 'rgba(255,255,255,0.2)'; ctx.lineWidth = 2; this.rrStroke(backX, by, backW, bh, 14); }
+            ctx.fillStyle = canBack ? '#FFF' : 'rgba(255,255,255,0.3)';
+            ctx.font = 'bold ' + Math.max(14, bh * 0.35) + 'px "Segoe UI",Arial,sans-serif';
+            ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            ctx.fillText('\u25C0', backX + backW / 2, by + bh / 2);
+
+            // SEURAAVA
+            this.nextBtn = { x: nextX, y: by, w: nextW, h: bh };
+            ctx.fillStyle = canStep ? '#1a8a2e' : 'rgba(26,138,46,0.3)';
+            this.rrFill(nextX, by, nextW, bh, 14);
+            if (canStep) { ctx.strokeStyle = 'rgba(255,255,255,0.2)'; ctx.lineWidth = 2; this.rrStroke(nextX, by, nextW, bh, 14); }
+            ctx.fillStyle = canStep ? '#FFF' : 'rgba(255,255,255,0.3)';
+            ctx.font = 'bold ' + bf + 'px "Segoe UI",Arial,sans-serif';
+            ctx.fillText('SEURAAVA \u25B6', nextX + nextW / 2, by + bh / 2);
+        } else {
+            // Yksi iso SEURAAVA-nappi
+            var bw = w - pad * 2;
+            this.nextBtn = { x: pad, y: by, w: bw, h: bh };
+            this.backBtn = null;
+            ctx.fillStyle = canStep ? '#1a8a2e' : 'rgba(26,138,46,0.3)';
+            this.rrFill(pad, by, bw, bh, 14);
+            if (canStep) { ctx.strokeStyle = 'rgba(255,255,255,0.2)'; ctx.lineWidth = 2; this.rrStroke(pad, by, bw, bh, 14); }
+            ctx.fillStyle = canStep ? '#FFF' : 'rgba(255,255,255,0.3)';
+            ctx.font = 'bold ' + bf + 'px "Segoe UI",Arial,sans-serif';
+            ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            ctx.fillText('SEURAAVA \u25B6', w / 2, by + bh / 2);
+        }
 
         // Etenemispallot
         var dotR = Math.min(4, bh * 0.06);
@@ -833,6 +918,20 @@
     // =============================================
     Game.prototype.updateLevelComplete = function(dt) {
         this.stateTimer -= dt;
+
+        // Scroll-vaihe: kamera liikkuu maaliin, sitten partikkelit + overlay
+        if (this.levelCompletePhase === 'scroll') {
+            var diff = Math.abs(this.cameraX - this.targetCameraX);
+            if (diff < 2 || this.stateTimer < 1.5) {
+                this.levelCompletePhase = 'show';
+                // Partikkelit maalissa
+                var px = this.getStepX(this.playerStep);
+                var py = this.playH / 2;
+                var colors = ['#FFD700','#FF6B6B','#4ECDC4','#45B7D1','#96CEB4','#FFFFFF'];
+                for (var i = 0; i < 40; i++) this.particles.push(new Particle(px, py, colors[Math.floor(Math.random()*colors.length)]));
+            }
+        }
+
         if (this.stateTimer <= 0) {
             this.level++;
             this.obstacles = [];
@@ -846,6 +945,10 @@
 
     Game.prototype.renderLevelComplete = function() {
         this.renderPlaying();
+
+        // Näytä overlay vasta kun scroll-vaihe ohi
+        if (this.levelCompletePhase !== 'show') return;
+
         var ctx = this.ctx;
         ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(0, 0, this.w, this.h);
         var cy = this.playTop + this.playH / 2;
