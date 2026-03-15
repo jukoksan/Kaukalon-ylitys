@@ -117,6 +117,10 @@
         this.shakeAmt = 0; this.shakeDur = 0;
         this.menuPulse = 0;
 
+        // Logokuvat
+        this.logoImages = {};
+        this.preloadLogos();
+
         this.dpr = window.devicePixelRatio || 1;
         this.resize();
         this.setupInput();
@@ -126,6 +130,19 @@
         window.addEventListener('orientationchange', function() { setTimeout(function() { self.resize(); }, 150); });
         requestAnimationFrame(function(t) { self.loop(t); });
     }
+
+    // ---- Logojen esilataus ----
+    Game.prototype.preloadLogos = function() {
+        var self = this;
+        for (var i = 0; i < TEAMS.length; i++) {
+            (function(team) {
+                var img = new Image();
+                img.onload = function() { self.logoImages[team.id] = img; };
+                img.onerror = function() { /* fallback piirrettyyn logoon */ };
+                img.src = 'logos/' + team.id + '.png';
+            })(TEAMS[i]);
+        }
+    };
 
     // ---- Layout ----
     Game.prototype.resize = function() {
@@ -849,33 +866,49 @@
     Game.prototype.drawTeamLogo = function(team, x, y, size, glow) {
         var ctx = this.ctx;
         var r = size / 2;
+        var img = this.logoImages[team.id];
+
+        // Jos kuva ladattu, käytä sitä
+        if (img) {
+            if (glow) { ctx.shadowColor = team.primary; ctx.shadowBlur = 14; }
+            // Säilytä kuvasuhde
+            var aspect = img.width / img.height;
+            var drawW, drawH;
+            if (aspect >= 1) {
+                drawW = size;
+                drawH = size / aspect;
+            } else {
+                drawH = size;
+                drawW = size * aspect;
+            }
+            ctx.drawImage(img, x - drawW / 2, y - drawH / 2, drawW, drawH);
+            ctx.shadowBlur = 0; ctx.shadowColor = 'transparent';
+            return;
+        }
+
+        // Fallback: piirretty logo
         var shape = team.logo || 'circle';
 
         if (glow) { ctx.shadowColor = team.primary; ctx.shadowBlur = 14; }
 
-        // Ulkoreuna (muodon mukaan)
         ctx.fillStyle = team.secondary;
         this.drawShape(ctx, shape, x, y, r);
         ctx.fill();
 
-        // Sisäpinta
         ctx.fillStyle = team.primary;
         this.drawShape(ctx, shape, x, y, r * 0.82);
         ctx.fill();
 
-        // Reunaviiva
         ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 1.5;
         this.drawShape(ctx, shape, x, y, r);
         ctx.stroke();
 
-        // Sisäkehä (lisädetaljia)
         ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.lineWidth = 1;
         this.drawShape(ctx, shape, x, y, r * 0.7);
         ctx.stroke();
 
         ctx.shadowBlur = 0; ctx.shadowColor = 'transparent';
 
-        // Lyhenne
         ctx.fillStyle = team.text;
         var fs = r * 0.65;
         ctx.font = 'bold ' + fs + 'px "Segoe UI",Arial,sans-serif';
