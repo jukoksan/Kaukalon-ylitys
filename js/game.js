@@ -11,6 +11,25 @@
     var STATE = { MENU: 0, SELECT: 1, PLAYING: 2, LEVEL_COMPLETE: 3, GAME_OVER: 4 };
     var NUM_LANES = 6; // estekaistat (1–6), lane 0 = aloitus, lane 7 = maali
 
+    // ---- Joukkueet ----
+    var TEAMS = [
+        { id: 'ilves',    name: 'Ilves',    logoFile: 'Ilves.png' },
+        { id: 'assat',    name: 'Ässät',    logoFile: 'Ässät.png' },
+        { id: 'hifk',     name: 'HIFK',     logoFile: 'IFK.png' },
+        { id: 'pelicans', name: 'Pelicans', logoFile: 'Pelicans.png' },
+        { id: 'saipa',    name: 'SaiPa',    logoFile: 'Saipa.png' },
+        { id: 'karpat',   name: 'Kärpät',   logoFile: 'Kärpät.png' },
+        { id: 'hpk',      name: 'HPK',      logoFile: 'HPK.png' },
+        { id: 'lukko',    name: 'Lukko',    logoFile: 'Lukko.png' },
+        { id: 'tps',      name: 'TPS',      logoFile: 'TPS.png' },
+        { id: 'tappara',  name: 'Tappara',  logoFile: 'Tappara.png' },
+        { id: 'jyp',      name: 'JYP',      logoFile: 'JYP.png' },
+        { id: 'kalpa',    name: 'KalPa',    logoFile: 'Kalpa.png' },
+        { id: 'sport',    name: 'Sport',    logoFile: 'Sport.png' },
+        { id: 'jukurit',  name: 'Jukurit',  logoFile: 'Jukurit.png' },
+        { id: 'jokerit',  name: 'Jokerit',  logoFile: 'Jokerit.png' }
+    ];
+
     // ---- Värit ----
     var HUD_BG = '#1B2838';
     var CTRL_BG = '#0D1520';
@@ -776,7 +795,7 @@
             var dx = dotStartX + d * dotR * 2.8 + dotR;
             ctx.beginPath(); ctx.arc(dx, dotY, dotR, 0, Math.PI * 2);
             if (d === this.playerLane) {
-                ctx.fillStyle = this.selectedTeam ? this.selectedTeam.primary : '#FFF';
+                ctx.fillStyle = '#FFD700';
             } else if (d === 0) {
                 ctx.fillStyle = 'rgba(80,150,220,0.5)';
             } else if (d === totalDots - 1) {
@@ -862,16 +881,14 @@
     };
 
     // =============================================
-    // LOGO-PIIRTO (eri muodot per joukkue)
+    // LOGO-PIIRTO
     // =============================================
     Game.prototype.drawTeamLogo = function(team, x, y, size, glow) {
         var ctx = this.ctx;
-        var r = size / 2;
         var img = this.logoImages[team.id];
 
-        // Jos kuva ladattu, käytä sitä
         if (img) {
-            if (glow) { ctx.shadowColor = team.primary; ctx.shadowBlur = 14; }
+            if (glow) { ctx.shadowColor = '#FFD700'; ctx.shadowBlur = 14; }
             // Säilytä kuvasuhde
             var aspect = img.width / img.height;
             var drawW, drawH;
@@ -887,67 +904,17 @@
             return;
         }
 
-        // Fallback: piirretty logo
-        var shape = team.logo || 'circle';
-
-        if (glow) { ctx.shadowColor = team.primary; ctx.shadowBlur = 14; }
-
-        ctx.fillStyle = team.secondary;
-        this.drawShape(ctx, shape, x, y, r);
+        // Fallback: yksinkertainen ympyrä + nimi
+        var r = size / 2;
+        ctx.fillStyle = '#555';
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
         ctx.fill();
-
-        ctx.fillStyle = team.primary;
-        this.drawShape(ctx, shape, x, y, r * 0.82);
-        ctx.fill();
-
-        ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 1.5;
-        this.drawShape(ctx, shape, x, y, r);
-        ctx.stroke();
-
-        ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.lineWidth = 1;
-        this.drawShape(ctx, shape, x, y, r * 0.7);
-        ctx.stroke();
-
-        ctx.shadowBlur = 0; ctx.shadowColor = 'transparent';
-
-        ctx.fillStyle = team.text;
-        var fs = r * 0.65;
+        ctx.fillStyle = '#fff';
+        var fs = r * 0.5;
         ctx.font = 'bold ' + fs + 'px "Segoe UI",Arial,sans-serif';
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText(team.abbr, x, y + 1);
-    };
-
-    Game.prototype.drawShape = function(ctx, shape, x, y, r) {
-        ctx.beginPath();
-        if (shape === 'shield') {
-            // Kilpimäinen muoto
-            ctx.moveTo(x, y - r);
-            ctx.quadraticCurveTo(x + r, y - r, x + r, y - r * 0.3);
-            ctx.lineTo(x + r * 0.8, y + r * 0.5);
-            ctx.quadraticCurveTo(x, y + r * 1.1, x, y + r * 1.1);
-            ctx.quadraticCurveTo(x, y + r * 1.1, x - r * 0.8, y + r * 0.5);
-            ctx.lineTo(x - r, y - r * 0.3);
-            ctx.quadraticCurveTo(x - r, y - r, x, y - r);
-        } else if (shape === 'diamond') {
-            // Timanttimuoto
-            ctx.moveTo(x, y - r);
-            ctx.lineTo(x + r * 0.85, y);
-            ctx.lineTo(x, y + r);
-            ctx.lineTo(x - r * 0.85, y);
-        } else if (shape === 'spade') {
-            // Patamuoto
-            ctx.moveTo(x, y - r);
-            ctx.bezierCurveTo(x + r * 1.3, y - r * 0.6, x + r * 1.1, y + r * 0.5, x, y + r * 0.3);
-            ctx.bezierCurveTo(x - r * 1.1, y + r * 0.5, x - r * 1.3, y - r * 0.6, x, y - r);
-            // Varsi
-            ctx.moveTo(x - r * 0.2, y + r * 0.3);
-            ctx.lineTo(x, y + r);
-            ctx.lineTo(x + r * 0.2, y + r * 0.3);
-        } else {
-            // Ympyrä (oletus)
-            ctx.arc(x, y, r, 0, Math.PI * 2);
-        }
-        ctx.closePath();
+        ctx.fillText(team.name, x, y);
     };
 
     // =============================================

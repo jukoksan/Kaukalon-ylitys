@@ -7,6 +7,19 @@ ja projekti noudattaa [Semantic Versioning](https://semver.org/lang/fi/) -versio
 
 ## [Unreleased]
 
+## [3.2.0] - 2026-03-15
+
+### Muutettu
+- Joukkuetiedot siirretty `game.js`-tiedostoon – `teams.js` poistettu
+- Joukkuetiedot yksinkertaistettu: vain `id`, `name`, `logoFile` (värit ja muodot poistettu)
+- Käytetään vain `logos/`-kansion PNG-kuvia joukkuelogoina
+- Piirrettyjen logomuotojen fallback korvattu yksinkertaisella ympyrä + nimi -fallbackilla
+
+### Poistettu
+- `js/teams.js` – erillinen joukkuetiedosto
+- `drawShape()`-funktio (kilpi/timantti/pata/ympyrä-muodot)
+- Joukkueiden väritiedot (`primary`, `secondary`, `text`) ja muototiedot (`logo`, `abbr`, `city`)
+
 ## [3.0.0] - 2026-03-15
 
 ### Muutettu

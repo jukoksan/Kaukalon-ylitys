@@ -17,8 +17,8 @@ Tämä on **"Kaukalon Ylitys"** – selainpohjainen HTML5 Canvas -jääkiekkopel
 ├── index.html              # Pääsivu, lataa canvas + skriptit
 ├── css/style.css           # Fullscreen canvas, touch-optimointi
 ├── js/
-│   ├── teams.js            # TEAMS-taulukko: joukkuetiedot (id, name, abbr, city, värit)
-│   └── game.js             # Koko pelilogiikka (IIFE-moduulissa)
+│   └── game.js             # Koko pelilogiikka (IIFE-moduulissa, sisältää joukkuetiedot)
+├── logos/                  # Joukkueiden logot (PNG-kuvat)
 ├── CHANGELOG.md            # Versionhallinta (Keep a Changelog)
 ├── README.md               # Dokumentaatio
 └── .github/
@@ -66,24 +66,22 @@ Tämä on **"Kaukalon Ylitys"** – selainpohjainen HTML5 Canvas -jääkiekkopel
 
 ### Yleistä
 - Käytä **ES5-yhteensopivaa** JavaScriptiä (ei arrow functions, ei let/const pelilogiikassa)
-  - Poikkeus: `teams.js` käyttää `const` koska se on pelkkä data
 - Pelilogiikka on kääritty **IIFE:hen** (`(function() { 'use strict'; ... })()`)
 - Käytä **prototypepohjaista** perintää (ei ES6 class)
 - Muuttujien nimet **englanniksi**, UI-tekstit ja kommentit **suomeksi**
 - Värit määritelty vakioina tiedoston yläosassa
 
-### Joukkuetiedot (teams.js)
+### Joukkuetiedot (game.js)
 ```javascript
-{ id: 'tunniste', name: 'Nimi', abbr: 'LYH', city: 'Kaupunki', primary: '#hex', secondary: '#hex', text: '#hex', logo: 'shape' }
+{ id: 'tunniste', name: 'Nimi', logoFile: 'Logo.png' }
 ```
-- `primary` = logon pääväri (ympyrän sisäväri)
-- `secondary` = logon reunaväri (ulkokehä)
-- `text` = lyhenteen tekstiväri
-- `logo` = muoto: `'circle'`, `'shield'`, `'diamond'` tai `'spade'`
+- `id` = joukkueen tunniste (pieni kirjain)
+- `name` = joukkueen näyttönimi
+- `logoFile` = logokuvan tiedostonimi `logos/`-kansiossa
 
 ### Uuden joukkueen lisääminen
-1. Lisää uusi rivi `TEAMS`-taulukkoon `js/teams.js`-tiedostossa
-2. Valitse oikeat värit joukkueen virallisesta logosta
+1. Lisää logokuva `logos/`-kansioon (PNG, ~200×200px, läpinäkyvä tausta)
+2. Lisää uusi rivi `TEAMS`-taulukkoon `js/game.js`-tiedostossa
 3. Päivitä joukkuemäärä `README.md`-tiedostossa
 4. Lisää merkintä `CHANGELOG.md`-tiedostoon
 

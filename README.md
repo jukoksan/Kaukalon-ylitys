@@ -72,8 +72,8 @@ Selainpohjainen jääkiekkopeli, jossa valitsemasi Liiga-joukkueen logo ylittä�
 ├── css/
 │   └── style.css       # Tyylit (fullscreen canvas)
 ├── js/
-│   ├── teams.js        # Liiga-joukkuetiedot (värit, nimet)
-│   └── game.js         # Koko pelilogiikka
+│   └── game.js         # Koko pelilogiikka (sisältää joukkuetiedot)
+├── logos/              # Joukkueiden logot (PNG)
 ├── README.md           # Tämä tiedosto
 └── .gitignore          # Git-asetukset
 ```

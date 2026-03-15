@@ -1,7 +1,7 @@
 # Joukkueiden logot
 
 Tallenna tähän kansioon joukkueiden logot PNG-muodossa.
-Tiedostonimen tulee vastata joukkueen `id`-kenttää tiedostossa `js/teams.js`.
+Tiedostonimen tulee vastata joukkueen `logoFile`-kenttää `js/game.js`-tiedostossa.
 
 **Suositellut mitat**: ~200×200 pikseliä, läpinäkyvä tausta (PNG).
 
