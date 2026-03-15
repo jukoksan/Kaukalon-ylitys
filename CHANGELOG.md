@@ -7,6 +7,20 @@ ja projekti noudattaa [Semantic Versioning](https://semver.org/lang/fi/) -versio
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-03-15
+
+### Muutettu
+- **Pelimekaniikka kokonaan uusiksi**: kaistapohjainen eteneminen vasemmalta oikealle
+- Pelaaja etenee painamalla SEURAAVA-nappia (askel kerrallaan kaistalta toiselle)
+- TAKAISIN-nappi peruuttamiseen
+- YLÖS/ALAS-napit väistelyyn pystysuunnassa
+- 6 estekaistaa + aloitus- ja maalikaistat
+- Esteet tulevat ylhäältä alas kaistoihin
+- Kaukalo näkyy nyt sivusuunnassa (vasen→oikea ylitys)
+- Ohjauspainikkeet: SEURAAVA, TAKAISIN, YLÖS, ALAS
+- Kaistaindikaattori ohjaimien alla
+- Näppäimistöohjaus: nuolinäppäimet/WASD (oikea=seuraava, vasen=takaisin)
+
 ## [1.1.0] - 2026-03-15
 
 ### Lisätty

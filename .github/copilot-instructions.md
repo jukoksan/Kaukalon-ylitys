@@ -34,27 +34,30 @@ Tämä on **"Kaukalon Ylitys"** – selainpohjainen HTML5 Canvas -jääkiekkopel
 | `LEVEL_COMPLETE` | Kenttä läpäisty – partikkeliefekti, 2s viive |
 | `GAME_OVER` | Peli ohi – pisteet, ennätys, uudestaan/valikko-napit |
 
-### Pelin ydinmekaniikka
-- **Pelaaja** liikkuu 4 suuntaan (ylös, alas, vasen, oikea)
-- **Esteet** ovat muiden joukkueiden logoja, tulevat ylhäältä alaspäin
+### Pelin ydinmekaniikka (kaistapohjainen)
+- **Kaistajärjestelmä**: aloituskaista (vasen) + 6 estekaistaa + maalikaista (oikea)
+- **Pelaaja etenee** vasemmalta oikealle painamalla SEURAAVA-nappia (yksi kaista kerrallaan)
+- **TAKAISIN-nappi** – peruuta edelliselle kaistalle
+- **YLÖS/ALAS-napit** – väistä pystysuunnassa kaistan sisällä
+- **Esteet** ovat muiden joukkueiden logoja, tulevat ylhäältä alas omissa kaistoissaan
 - Pelaajan **valitsema joukkue ei esiinny esteenä**
-- **Kenttä läpäisty** kun pelaaja saavuttaa ylälaidan "MAALI"-alueen
-- Jokainen kenttä: esteet nopeampia + useampia
+- **Kenttä läpäisty** kun pelaaja saavuttaa oikean reunan maalikaistan
+- Jokainen kenttä: esteet nopeampia + tiheämpi ilmestymistahti
 - **3 elämää**, törmäyksen jälkeen 1.5s **suoja-aika** (vilkkuefekti)
 - **Pistelasku**: kenttä × 100 pistettä
 
 ### Canvas-piirtojärjestys (PLAYING-tilassa)
-1. `drawRink()` – jää, viivat, aloitusympyrät, laidat, vyöhyketekstit
-2. `drawObstacles()` – vastustajien logot
+1. `drawRink()` – jää, kaistat, viivat, laidat, vyöhyketekstit
+2. `drawObstacles()` – vastustajien logot kaistoissa
 3. `drawPlayer()` – pelaajan logo (vilkkuu suoja-aikana)
 4. `drawParticles()` – partikkeliefektit
 5. `drawHUD()` – yläpalkki (elämät, kenttä, pisteet)
-6. `drawControls()` – alapainikkeet (nuoliristikkö)
+6. `drawControls()` – alapainikkeet (SEURAAVA, TAKAISIN, YLÖS, ALAS + kaistaindikaattori)
 
 ### Layout (portrait-optimoitu)
 - **HUD** (yläpalkki): ~5.5% ruudun korkeudesta
-- **Kaukalo** (pelialue): HUD:n ja ohjaimien välissä
-- **Ohjaimet** (alapalkki): ~22% ruudun korkeudesta, ristikkäisnuolet
+- **Kaukalo** (pelialue): HUD:n ja ohjaimien välissä, pelaaja etenee vasemmalta oikealle
+- **Ohjaimet** (alapalkki): ~18% ruudun korkeudesta, SEURAAVA/TAKAISIN + YLÖS/ALAS
 
 ## Koodauskonventiot
 
