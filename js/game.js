@@ -58,6 +58,19 @@
     function sfxSelect(){ tone(660, 0.08); }
     function sfxLevel() { tone(523, 0.12); setTimeout(function(){ tone(659, 0.12); }, 120); setTimeout(function(){ tone(784, 0.25); }, 240); }
     function sfxGameOver() { tone(400, 0.15, 'square'); setTimeout(function(){ tone(300, 0.15, 'square'); }, 160); setTimeout(function(){ tone(200, 0.4, 'square'); }, 320); }
+    function sfxHeart() { tone(880, 0.08); setTimeout(function(){ tone(1100, 0.15); }, 80); }
+
+    var MAX_LIVES = 5;
+    var HEART_SPAWN_CHANCE = 0.08; // 8% mahdollisuus per este-spawn
+
+    // ---- Sydän (lisäelämä) ----
+    function Heart(step, y, dir, speed, size) {
+        this.step = step;
+        this.y = y;
+        this.dir = dir;
+        this.speed = speed;
+        this.size = size;
+    }
 
     // ---- Partikkeli ----
     function Particle(x, y, color) {
@@ -455,7 +468,7 @@
     Game.prototype.startGame = function() {
         this.state = STATE.PLAYING;
         this.level = 1; this.lives = 3; this.score = 0;
-        this.obstacles = []; this.particles = [];
+        this.obstacles = []; this.hearts = []; this.particles = [];
         this.invincibleTimer = 0; this.stepCooldown = 0; this.hitFlashTimer = 0;
         this.playerStep = 0;
         this.cameraX = 0;
@@ -465,11 +478,20 @@
     };
 
     Game.prototype.initStepConfigs = function() {
+        // Aktiivisten estesarakkeiden määrä kasvaa kentittäin
+        var activeLanes = Math.min(NUM_OBSTACLE_LANES, Math.floor(NUM_OBSTACLE_LANES * 0.4) + (this.level - 1) * 2);
+        // Valitaan tasaisesti jakautuneet sarakkeet
+        var activeSet = {};
+        var spacing = NUM_OBSTACLE_LANES / activeLanes;
+        for (var a = 0; a < activeLanes; a++) {
+            activeSet[Math.floor(a * spacing)] = true;
+        }
         this.stepConfigs = [];
         for (var i = 0; i < NUM_OBSTACLE_LANES; i++) {
             this.stepConfigs.push({
                 dir: (i % 2 === 0) ? 1 : -1,
-                timer: 0.3 + Math.random() * 1.0
+                timer: 0.3 + Math.random() * 1.0,
+                active: !!activeSet[i]
             });
         }
     };
@@ -488,6 +510,7 @@
 
         for (var i = 0; i < this.stepConfigs.length; i++) {
             var sc = this.stepConfigs[i];
+            if (!sc.active) continue;
             sc.timer -= dt;
             if (sc.timer <= 0) {
                 this.spawnInStep(i + 1, sc.dir, lvlSpeed);
@@ -501,6 +524,12 @@
             o.y += o.dir * o.speed * dt;
         }
 
+        // Päivitä sydämet (pystyliike)
+        for (var hj = 0; hj < this.hearts.length; hj++) {
+            var ht = this.hearts[hj];
+            ht.y += ht.dir * ht.speed * dt;
+        }
+
         // Poista pelialueen ulkopuoliset
         var visible = [];
         for (var k = 0; k < this.obstacles.length; k++) {
@@ -508,6 +537,33 @@
             if (ob.y > -ob.size * 2 && ob.y < this.playH + ob.size * 2) visible.push(ob);
         }
         this.obstacles = visible;
+
+        var visibleH = [];
+        for (var hk = 0; hk < this.hearts.length; hk++) {
+            var hob = this.hearts[hk];
+            if (hob.y > -hob.size * 2 && hob.y < this.playH + hob.size * 2) visibleH.push(hob);
+        }
+        this.hearts = visibleH;
+
+        // Sydämen keräystarkistus
+        if (this.playerStep >= 1 && this.playerStep <= NUM_OBSTACLE_LANES) {
+            var phY = this.playH / 2;
+            for (var hm = this.hearts.length - 1; hm >= 0; hm--) {
+                var hrt = this.hearts[hm];
+                if (hrt.step !== this.playerStep) continue;
+                var hdy = phY - hrt.y;
+                if (Math.abs(hdy) < (this.playerSize + hrt.size) * 0.45) {
+                    if (this.lives < MAX_LIVES) {
+                        this.lives++;
+                        sfxHeart();
+                        // Partikkeliefekti (vaaleanpunainen)
+                        var hpx = this.getStepX(hrt.step);
+                        for (var hp = 0; hp < 12; hp++) this.particles.push(new Particle(hpx, hrt.y, '#FF69B4'));
+                    }
+                    this.hearts.splice(hm, 1);
+                }
+            }
+        }
 
         // Törmäystarkistus
         if (this.invincibleTimer <= 0 && this.playerStep >= 1 && this.playerStep <= NUM_OBSTACLE_LANES) {
@@ -525,6 +581,13 @@
     };
 
     Game.prototype.spawnInStep = function(step, dir, speed) {
+        // Sydän-spawni (jos elämät < max)
+        if (this.lives < MAX_LIVES && Math.random() < HEART_SPAWN_CHANCE) {
+            var hSpd = speed * (0.6 + Math.random() * 0.3);
+            var hY = (dir > 0) ? -this.logoSize : (this.playH + this.logoSize);
+            this.hearts.push(new Heart(step, hY, dir, hSpd, this.logoSize * 0.8));
+            return; // Sydän korvaa yhden esteen
+        }
         var others = [];
         for (var i = 0; i < TEAMS.length; i++) {
             if (TEAMS[i].id !== this.selectedTeam.id) others.push(TEAMS[i]);
@@ -619,7 +682,9 @@
         ctx.translate(-this.cameraX, this.playTop);
 
         this.drawRink();
+        this.drawSafeZones();
         this.drawObstacles();
+        this.drawHearts();
         this.drawPlayer();
         this.drawParticles();
 
@@ -771,12 +836,105 @@
         ctx.fillText('MAALI!', rw - sw / 2, cy);
     };
 
+    // ---- TURVA-ALUEET (tyhjät sarakkeet) ----
+    Game.prototype.drawSafeZones = function() {
+        var ctx = this.ctx;
+        var sw = this.stepWidth;
+        var rh = this.playH;
+        var cy = rh / 2;
+
+        for (var i = 0; i < this.stepConfigs.length; i++) {
+            if (this.stepConfigs[i].active) continue;
+
+            var step = i + 1; // stepConfigs[0] = step 1
+            var cx = this.getStepX(step);
+
+            // Vihreä läpinäkyvä raita
+            ctx.fillStyle = 'rgba(60,200,100,0.08)';
+            ctx.fillRect(cx - sw / 2, 0, sw, rh);
+
+            // Katkoviivareuna
+            ctx.strokeStyle = 'rgba(60,200,100,0.25)';
+            ctx.lineWidth = 1.5;
+            ctx.setLineDash([6, 6]);
+            ctx.beginPath();
+            ctx.moveTo(cx - sw / 2, 0);
+            ctx.lineTo(cx - sw / 2, rh);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(cx + sw / 2, 0);
+            ctx.lineTo(cx + sw / 2, rh);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Tähti-ikoni keskellä
+            var starR = Math.max(8, sw * 0.12);
+            this.drawStar(ctx, cx, cy, starR, 5, 0.5);
+        }
+    };
+
+    // Piirtää tähden
+    Game.prototype.drawStar = function(ctx, cx, cy, r, points, innerRatio) {
+        ctx.fillStyle = 'rgba(60,200,100,0.3)';
+        ctx.beginPath();
+        for (var i = 0; i <= points * 2; i++) {
+            var angle = -Math.PI / 2 + (i * Math.PI / points);
+            var radius = (i % 2 === 0) ? r : r * innerRatio;
+            var px = cx + Math.cos(angle) * radius;
+            var py = cy + Math.sin(angle) * radius;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+    };
+
     Game.prototype.drawObstacles = function() {
         for (var i = 0; i < this.obstacles.length; i++) {
             var o = this.obstacles[i];
             var ox = this.getStepX(o.step);
             this.drawTeamLogo(o.team, ox, o.y, o.size, false);
         }
+    };
+
+    Game.prototype.drawHearts = function() {
+        var ctx = this.ctx;
+        for (var i = 0; i < this.hearts.length; i++) {
+            var h = this.hearts[i];
+            var hx = this.getStepX(h.step);
+            var hs = h.size * 0.5;
+            this.drawHeartShape(ctx, hx, h.y, hs);
+        }
+    };
+
+    // Piirtää sydämen muodon
+    Game.prototype.drawHeartShape = function(ctx, cx, cy, size) {
+        ctx.save();
+        ctx.translate(cx, cy);
+
+        // Hehku
+        ctx.shadowColor = '#FF69B4';
+        ctx.shadowBlur = size * 0.6;
+
+        ctx.fillStyle = '#FF2D55';
+        ctx.beginPath();
+        var s = size;
+        ctx.moveTo(0, s * 0.35);
+        ctx.bezierCurveTo(-s * 0.05, s * 0.15, -s * 0.55, s * 0.1, -s * 0.55, -s * 0.2);
+        ctx.bezierCurveTo(-s * 0.55, -s * 0.55, -s * 0.2, -s * 0.65, 0, -s * 0.35);
+        ctx.bezierCurveTo(s * 0.2, -s * 0.65, s * 0.55, -s * 0.55, s * 0.55, -s * 0.2);
+        ctx.bezierCurveTo(s * 0.55, s * 0.1, s * 0.05, s * 0.15, 0, s * 0.35);
+        ctx.closePath();
+        ctx.fill();
+
+        // Kiilto
+        ctx.fillStyle = 'rgba(255,255,255,0.35)';
+        ctx.beginPath();
+        ctx.ellipse(-s * 0.2, -s * 0.25, s * 0.12, s * 0.08, -0.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.shadowBlur = 0;
+        ctx.restore();
     };
 
     Game.prototype.drawPlayer = function() {
@@ -830,7 +988,7 @@
         // Elämät
         ctx.font = fs + 'px Arial'; ctx.textAlign = 'left';
         var h = '';
-        for (var i = 0; i < 3; i++) h += (i < this.lives) ? '\u2764\uFE0F ' : '\u{1F5A4} ';
+        for (var i = 0; i < MAX_LIVES; i++) h += (i < this.lives) ? '\u2764\uFE0F ' : '\u{1F5A4} ';
         ctx.fillStyle = '#FFF'; ctx.fillText(h, 8, py);
 
         // Kenttä

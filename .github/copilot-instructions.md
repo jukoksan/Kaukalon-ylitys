@@ -34,34 +34,42 @@ Tämä on **"Kaukalon Ylitys"** – selainpohjainen HTML5 Canvas -jääkiekkopel
 | `LEVEL_COMPLETE` | Kenttä läpäisty – partikkeliefekti, 2s viive |
 | `GAME_OVER` | Peli ohi – pisteet, ennätys, uudestaan/valikko-napit |
 
+### Pelitilat – vaikeustason valinta
+- **HELPPO**: SEURAAVA + TAKAISIN -napit – pelaaja voi peruuttaa
+- **NORMAALI**: vain SEURAAVA-nappi – ei peruutusta
+
 ### Pelin ydinmekaniikka (Frogger-tyylinen)
 - **Vaakakaukalo**: oikean jääkiekkokaukalon grafiikka landscape-suuntaisena, scrollaava (pyöristetyt kulmat, maaliviivat, crease, siniset viivat, keskiviiva, aloitusympyrät)
-- **Sarakejärjestelmä**: aloitussarake (vasemmalla, step 0) + 8 estesaraketta (step 1–8) + maalisarake (oikealla, step 9)
+- **Sarakejärjestelmä**: aloitussarake (vasemmalla, step 0) + **16 estesaraketta** (step 1–16) + maalisarake (oikealla, step 17) → `TOTAL_STEPS = 18`
 - **Pelaaja etenee** vasemmalta oikealle painamalla SEURAAVA-nappia (yksi sarake kerrallaan)
 - **Kamera scrollaa** oikealle pelaajan edetessä – pelaaja pysyy ~30% vasemmasta reunasta
-- **Vain SEURAAVA-nappi** – ajoituspohjainen pelattavuus
 - **Esteet** ovat muiden joukkueiden logoja, liikkuvat **pystysuunnassa** sarakkeissaan (vuorotellen ylös/alas)
-- **Per-sarake spawn-järjestelmä**: jokaisella sarakkeella oma ajastin ja suunta
+- **Per-sarake spawn-järjestelmä**: jokaisella sarakkeella oma ajastin, suunta ja `active`-lippu
+- **Progressiivinen aktivointi**: kentässä 1 vain ~40% sarakkeista aktiivisia, +2 saraketta per kenttä (`initStepConfigs()`)
+- **Turva-alueet**: inaktiiviset sarakkeet merkitty vihreällä raidalla + tähdellä (`drawSafeZones()`)
 - Pelaajan **valitsema joukkue ei esiinny esteenä**
-- **Kenttä läpäisty** kun pelaaja saavuttaa oikean reunan maalisarakkeen (step 9)
-- Jokainen kenttä: esteet nopeampia + tiheämpi ilmestymistahti
-- **3 elämää**, törmäyksen jälkeen 1.5s **suoja-aika** (vilkkuefekti)
+- **Kenttä läpäisty** kun pelaaja saavuttaa maalisarakkeen (step 17); kamera scrollaa ensin oikeaan reunaan (`levelCompletePhase: 'scroll' → 'show'`)
+- Jokainen kenttä: esteet nopeampia + tiheämpi ilmestymistahti + enemmän aktiivisia sarakkeita
+- **Elämät**: alussa 3, max 5; törmäyksen jälkeen 1.5s **suoja-aika** (vilkkuefekti)
+- **Sydän-power-up**: liikkuu esteiden tapaan pystysuunnassa; kerääminen antaa +1 elämän (max 5); ei spawna jos elämät täynnä; 8% todennäköisyys per este-spawn
 - **Törmäysefekti**: punainen välähdys pelialueen päällä, "TÖRMÄYS!"-teksti, ruudun tärinä
 - **Pistelasku**: kenttä × 100 pistettä
 
 ### Canvas-piirtojärjestys (PLAYING-tilassa)
 1. `drawRink()` – vaakakaukalo maailmakoordinaateissa (kamera-transform)
-2. `drawObstacles()` – vastustajien logot sarakkeissa (pystysuora liike)
-3. `drawPlayer()` – pelaajan logo sarakkeensa keskellä (vilkkuu suoja-aikana)
-4. `drawParticles()` – partikkeliefektit (maailmakoordinaatit)
-5. `drawHitFlash()` – punainen törmäysvälähdys (ruutukoordinaatit)
-6. `drawHUD()` – yläpalkki (elämät, kenttä, pisteet)
-7. `drawControls()` – iso SEURAAVA-nappi + etenemispallot
+2. `drawSafeZones()` – vihreä raita + tähti inaktiivisissa sarakkeissa
+3. `drawObstacles()` – vastustajien logot sarakkeissa (pystysuora liike)
+4. `drawHearts()` – sydän-power-upit (pystysuora liike)
+5. `drawPlayer()` – pelaajan logo sarakkeensa keskellä (vilkkuu suoja-aikana)
+6. `drawParticles()` – partikkeliefektit (maailmakoordinaatit)
+7. `drawHitFlash()` – punainen törmäysvälähdys (ruutukoordinaatit)
+8. `drawHUD()` – yläpalkki (elämät ❤️ max 5, kenttä, pisteet)
+9. `drawControls()` – SEURAAVA-nappi (+ TAKAISIN HELPPO-tilassa)
 
 ### Layout (portrait-optimoitu)
 - **HUD** (yläpalkki): ~5.2% ruudun korkeudesta
 - **Pelialue**: HUD:n ja ohjaimien välissä, kamera scrollaa vaakasuunnassa
-- **Ohjaimet** (alapalkki): ~10% ruudun korkeudesta, yksi iso SEURAAVA-nappi
+- **Ohjaimet** (alapalkki): ~10% ruudun korkeudesta; HELPPO: kaksi nappia (30%/70%); NORMAALI: yksi täyslevyinen nappi
 
 ## Koodauskonventiot
 
